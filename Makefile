@@ -3,7 +3,12 @@ GO_MODULE := github.com/liuyiyanq/ReflexArc
 # 生成代码不参与格式检查
 GO_SRC = $$(find . -name '*.go' -not -path './gen/*')
 
-.PHONY: check fmt lint test lint-go lint-py test-go test-py proto
+.PHONY: check fmt lint test lint-go lint-py test-go test-py proto dev-up dev-down
+
+# 本地依赖跑在 colima 上；有 docker compose 插件就用插件，否则用独立的 docker-compose
+COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo docker-compose)
+COMPOSE_FILE := deploy/compose.yaml
+dev-up dev-down: export DOCKER_HOST = unix://$(HOME)/.colima/default/docker.sock
 
 check: lint test
 
@@ -42,3 +47,10 @@ test-go:
 
 test-py:
 	uv run pytest -q
+
+dev-up:
+	@colima status >/dev/null 2>&1 || colima start --cpu 4 --memory 8
+	$(COMPOSE) -f $(COMPOSE_FILE) up -d --wait
+
+dev-down:
+	$(COMPOSE) -f $(COMPOSE_FILE) down -v --remove-orphans

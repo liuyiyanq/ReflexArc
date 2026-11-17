@@ -114,6 +114,7 @@ class AgentLoop:
             decision = await self.policy.decide(ctx, obs, feedback)
             ctx.add_action(decision.text)
             record = PlannerTurn(
+                prompt_text=ctx.messages()[-1]["content"][0]["text"],
                 features=features_of(obs),
                 milestones_before=milestones_of(obs),
                 observation_ref=ref,

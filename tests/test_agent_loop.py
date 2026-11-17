@@ -118,6 +118,9 @@ def test_rule_router_episode(tmp_path, features, dom_results, vision_results, wa
     assert client.released == 1
     assert list(read_episodes(tmp_path)) == [ep], "轨迹完整写入"
     assert all(t.observation_ref for t in ep.turns)
+    assert ep.turns[0].prompt_text.startswith("任务：发货")
+    if len(ep.turns) > 1:
+        assert "上一回合：" in ep.turns[1].prompt_text
 
 
 def test_invalid_output_recorded(tmp_path) -> None:

@@ -1,0 +1,40 @@
+# 模型调用配置：平台（接口地址、key 所在环境变量、限流）和角色（用哪个平台的哪个模型）。
+# key 只放在仓库根目录的 .env 里，这里只写环境变量名。
+# OpenRouter 按响应里的实际费用计费；price_in / price_out（美元 / 百万 token）只在平台不返回费用时使用。
+daily_budget_usd: 20
+max_retries: 2
+breaker_threshold: 5
+breaker_cooldown_s: 30
+
+platforms:
+  openrouter:
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    rate_per_s: 10
+    burst: 20
+    usage_cost: true
+
+roles:
+  # DOM 执行器：自研编号动作执行器的模型，预研结论见 EXE-03
+  dom:
+    platform: openrouter
+    model: qwen/qwen3.5-flash-02-23
+    price_in: 0.065
+    price_out: 0.26
+    extra_body: {reasoning: {enabled: false}}
+  dom_backup:
+    platform: openrouter
+    model: z-ai/glm-5.3-flash
+    price_in: 0.0399
+    price_out: 0.0784
+    extra_body: {reasoning: {effort: low}}
+  # 视觉执行器
+  vision:
+    platform: openrouter
+    model: bytedance/ui-tars-1.5-7b
+    price_in: 0.10
+    price_out: 0.20
+  # teacher planner 和离线标注
+  teacher:
+    platform: openrouter
+    model: qwen/qwen3-vl-235b-a22b-instruct

@@ -134,7 +134,7 @@ func (r *Resetter) Reset(ctx context.Context, inst Instance, seed int64, now tim
 	tm.Redis = time.Since(t)
 
 	t = time.Now()
-	if err := r.resetApp(ctx, inst, seed, now); err != nil {
+	if err := r.ResetApp(ctx, inst, seed, now); err != nil {
 		return tm, err
 	}
 	tm.App = time.Since(t)
@@ -203,7 +203,8 @@ func (r *Resetter) resetRedis(ctx context.Context, inst Instance) error {
 	return nil
 }
 
-func (r *Resetter) resetApp(ctx context.Context, inst Instance, seed int64, now time.Time) error {
+// ResetApp 只调用 App 的 /__reset 设定随机种子和冻结时间；租出实例时按任务的 seed 调用，开销只有一次 HTTP 请求.
+func (r *Resetter) ResetApp(ctx context.Context, inst Instance, seed int64, now time.Time) error {
 	q := url.Values{"seed": {strconv.FormatInt(seed, 10)}, "now": {now.Format("2006-01-02T15:04:05")}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, inst.AppURL+"/__reset?"+q.Encode(), nil)
 	if err != nil {

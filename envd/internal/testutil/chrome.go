@@ -2,26 +2,18 @@
 package testutil
 
 import (
-	"os"
-	"path/filepath"
-	"runtime"
 	"testing"
+
+	"github.com/liuyiyanq/ReflexArc/envd/internal/chromepath"
 )
 
-// ChromePath 优先读 ENVD_CHROME；macOS 上退回 Playwright 缓存里的 Chrome for Testing；都没有就跳过测试.
+// ChromePath 返回可用的 Chromium；ENVD_CHROME 没设且本机找不到时跳过测试.
+// CI 上即使装了 Chrome 也只在显式设置 ENVD_CHROME 时才跑浏览器测试，避免沙箱权限问题让 CI 不稳定.
 func ChromePath(t testing.TB) string {
 	t.Helper()
-	if p := os.Getenv("ENVD_CHROME"); p != "" {
-		return p
+	p := chromepath.Find()
+	if p == "" || (isCI() && p != envChrome()) {
+		t.Skip("未找到 Chromium，设置 ENVD_CHROME 后再跑")
 	}
-	if runtime.GOOS == "darwin" {
-		home, _ := os.UserHomeDir()
-		matches, _ := filepath.Glob(filepath.Join(home, "Library/Caches/ms-playwright/chromium-*/chrome-mac-arm64",
-			"Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"))
-		if len(matches) > 0 {
-			return matches[len(matches)-1]
-		}
-	}
-	t.Skip("未找到 Chromium，设置 ENVD_CHROME 后再跑")
-	return ""
+	return p
 }

@@ -3,7 +3,7 @@ GO_MODULE := github.com/liuyiyanq/ReflexArc
 # 生成代码不参与格式检查
 GO_SRC = $$(find . -name '*.go' -not -path './gen/*')
 
-.PHONY: check fmt lint test lint-go lint-py test-go test-py proto test-apps shop-e2e dev-up dev-down
+.PHONY: check fmt lint test lint-go lint-py test-go test-py proto test-apps shop-e2e dev-up dev-down shop-image shop-template envd envd-run envd-smoke
 
 # 本地依赖跑在 colima 上；有 docker compose 插件就用插件，否则用独立的 docker-compose
 COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo docker-compose)
@@ -61,3 +61,23 @@ dev-up:
 
 dev-down:
 	$(COMPOSE) -f $(COMPOSE_FILE) down -v --remove-orphans
+
+# shop-admin 镜像与模板 schema；构建参数（如代理）通过 SHOP_BUILD_ARGS 传入
+shop-image: export DOCKER_HOST = unix://$(HOME)/.colima/default/docker.sock
+shop-image:
+	docker build -q $(SHOP_BUILD_ARGS) -t reflexarc/shop-admin:dev apps/shop-admin
+
+shop-template:
+	cd apps/shop-admin && uv run python -m shop_admin build-template --server mysql+pymysql://root:reflexarc@127.0.0.1:3306 >/dev/null
+
+envd:
+	cd $(GO_DIR) && go build -o ../bin/envd ./cmd/envd
+
+# 本地起 envd：需要 make dev-up、shop-image、shop-template
+envd-run: export DOCKER_HOST = unix://$(HOME)/.colima/default/docker.sock
+envd-run: envd
+	bin/envd -config configs/envd.dev.yaml
+
+# 用 Python stub 跑一遍 Reset → Observe → Step → Verify → Release（envd 需已启动）
+envd-smoke:
+	uv run python scripts/envd_smoke.py

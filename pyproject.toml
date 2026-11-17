@@ -5,11 +5,13 @@ description = "快慢双系统 Web Agent：Planner 学习任务拆解与执行�
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "duckdb>=2.0.0",
     "grpcio>=1.85.1",
     "openai>=3.52.0",
     "playwright>=1.65.2",
     "prometheus-client>=0.26.0",
     "protobuf>=7.36.2",
+    "pyarrow>=26.0.1",
     "pydantic>=2.14.3",
     "python-dotenv>=1.2.4",
     "pyyaml>=6.0.3",

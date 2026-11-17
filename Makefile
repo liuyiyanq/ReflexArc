@@ -3,7 +3,7 @@ GO_MODULE := github.com/liuyiyanq/ReflexArc
 # 生成代码不参与格式检查
 GO_SRC = $$(find . -name '*.go' -not -path './gen/*')
 
-.PHONY: check fmt lint test lint-go lint-py test-go test-py proto dev-up dev-down
+.PHONY: check fmt lint test lint-go lint-py test-go test-py proto test-apps shop-e2e dev-up dev-down
 
 # 本地依赖跑在 colima 上；有 docker compose 插件就用插件，否则用独立的 docker-compose
 COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo docker-compose)
@@ -40,13 +40,20 @@ lint-py:
 	uv run ruff check .
 	uv run ruff format --check .
 
-test: test-go test-py
+test: test-go test-py test-apps
 
 test-go:
 	cd $(GO_DIR) && go test ./...
 
 test-py:
 	uv run pytest -q
+
+# 自建应用各自是独立的 uv 项目；端到端测试需要容器，单独用 make shop-e2e 跑
+test-apps:
+	cd apps/shop-admin && uv run --locked pytest -q
+
+shop-e2e: dev-up
+	apps/shop-admin/scripts/e2e.sh
 
 dev-up:
 	@colima status >/dev/null 2>&1 || colima start --cpu 4 --memory 8

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}店铺设置{% endblock %}
+{% block content %}
+<form class="form" method="post" action="/settings">
+  <label for="shop_name">店铺名称</label>
+  <input id="shop_name" name="shop_name" value="{{ settings.shop_name }}">
+  {% if errors and errors.shop_name %}<span class="error">{{ errors.shop_name }}</span>{% endif %}
+
+  <label for="notify_email">通知邮箱</label>
+  <input id="notify_email" name="notify_email" value="{{ settings.notify_email }}">
+  {% if errors and errors.notify_email %}<span class="error">{{ errors.notify_email }}</span>{% endif %}
+
+  <fieldset>
+    <legend>订单通知</legend>
+    <label class="inline"><input type="checkbox" name="notify_sms" value="1" {{ 'checked' if settings.notify_sms == '1' }}> 短信通知</label>
+    <label class="inline"><input type="checkbox" name="notify_app" value="1" {{ 'checked' if settings.notify_app == '1' }}> App 推送</label>
+  </fieldset>
+
+  <div class="form-actions"><button class="btn btn-primary" type="submit">保存设置</button></div>
+</form>
+{% endblock %}

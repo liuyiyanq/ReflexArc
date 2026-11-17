@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}申请退款：订单 {{ order.order_no }}{% endblock %}
+{% block content %}
+{% if errors.order %}<p class="error">{{ errors.order }}</p>{% endif %}
+<form class="form" method="post" action="/orders/{{ order.order_no }}/refund">
+  <label for="item_sku">退款商品</label>
+  <select id="item_sku" name="item_sku">
+    <option value="">请选择</option>
+    {% for i in items %}
+    <option value="{{ i.sku }}" {{ 'selected' if form.item_sku == i.sku }} {{ 'disabled' if i.refundable < 1 }}>{{ i.product_name }}（{{ i.sku }}，可退 {{ i.refundable }} 件）</option>
+    {% endfor %}
+  </select>
+  {% if errors.item_sku %}<span class="error">{{ errors.item_sku }}</span>{% endif %}
+
+  <label for="qty">退款数量</label>
+  <input id="qty" name="qty" type="number" min="1" value="{{ form.qty or '' }}">
+  {% if errors.qty %}<span class="error">{{ errors.qty }}</span>{% endif %}
+
+  <fieldset>
+    <legend>退款原因</legend>
+    {% for r in reasons %}
+    <label class="inline"><input type="radio" name="reason" value="{{ r }}" {{ 'checked' if form.reason == r }}> {{ r }}</label>
+    {% endfor %}
+  </fieldset>
+  {% if errors.reason %}<span class="error">{{ errors.reason }}</span>{% endif %}
+
+  <label for="note">备注</label>
+  <textarea id="note" name="note" rows="3" maxlength="255">{{ form.note or '' }}</textarea>
+
+  <label class="inline"><input type="checkbox" name="confirm" value="1" {{ 'checked' if form.confirm }}> 我已核对退款信息</label>
+  {% if errors.confirm %}<span class="error">{{ errors.confirm }}</span>{% endif %}
+
+  <div class="form-actions">
+    <a class="btn" href="/orders/{{ order.order_no }}">返回</a>
+    <button class="btn btn-primary" type="submit">提交退款</button>
+  </div>
+</form>
+{% endblock %}

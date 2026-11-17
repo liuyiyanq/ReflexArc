@@ -69,3 +69,12 @@ order_notes = Table(
     Column("content", String(255), nullable=False),
     Column("created_at", DateTime, nullable=False),
 )
+
+# 模板 schema 里附带的 Redis fixture：envd 重置 Redis 时按它回填，应用本身不读
+redis_seed = Table(
+    "_redis_seed",
+    metadata,
+    Column("key", String(64), primary_key=True),
+    Column("field", String(64), primary_key=True),
+    Column("value", String(255), nullable=False),
+)

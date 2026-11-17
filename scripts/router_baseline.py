@@ -1,0 +1,84 @@
+"""VER-05：训练路由小模型，输出交叉拟合的 AUC 和每个任务的分数，再作为路由策略实际跑一遍。
+
+uv run python scripts/router_baseline.py fit runs/bench-m3-attr/fast --out runs/router
+uv run python scripts/router_baseline.py run runs/router/scores.json --tau 0.5 --out runs/bench-router
+"""
+
+import argparse
+import asyncio
+import json
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from reflexarc.data.tasks import load_tasks
+from reflexarc.data.writer import TrajectoryWriter, read_episodes
+from reflexarc.eval.benchmark import render_markdown, summarize
+from reflexarc.eval.router_model import cross_fit, samples_from
+from reflexarc.executors.dom import DomExecutor
+from reflexarc.executors.gateway import Gateway, GatewayConfig
+from reflexarc.executors.vision import VisionExecutor
+from reflexarc.obs import setup_logging
+from reflexarc.rollout.env_client import EnvClient
+from reflexarc.rollout.loop import AgentLoop, LoopConfig
+from reflexarc.rollout.policy import ScoredRouter
+from reflexarc.rollout.runner import run_batch
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def fit(args) -> None:
+    tasks = load_tasks()
+    episodes = [ep for r in args.runs for ep in read_episodes(Path(r))]
+    samples = samples_from(episodes, tasks)
+    scores, auc = cross_fit(samples)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    by_instruction = {tasks[t].instruction: p for t, p in scores.items()}
+    (out / "scores.json").write_text(
+        json.dumps({"auc": auc, "by_task": scores, "by_instruction": by_instruction}, ensure_ascii=False, indent=2)
+    )
+    pos = sum(s.label for s in samples)
+    print(
+        f"样本 {len(samples)} 条（快执行器成功 {pos}），任务 {len(scores)} 个，按任务分组 5 折交叉拟合 AUC = {auc:.3f}"
+    )
+
+
+async def run(args) -> None:
+    setup_logging()
+    load_dotenv(ROOT / ".env")
+    data = json.loads(Path(args.scores).read_text())
+    tasks = load_tasks()
+    gw = Gateway(GatewayConfig.load(ROOT / "configs" / "models.yaml"))
+    executors = {"dom": DomExecutor(gw), "vision": VisionExecutor(gw)}
+    policy = ScoredRouter(scores=data["by_instruction"], tau=args.tau)
+    out = Path(args.out)
+    jobs = [(tasks[k], 0) for k in sorted(tasks) if k in data["by_task"]]
+    async with EnvClient("127.0.0.1:50051") as client:
+        loop = AgentLoop(client, policy, executors, gw, TrajectoryWriter(out / "score"), cfg=LoopConfig(split="bench"))
+        await run_batch(loop, jobs, args.concurrency)
+    s = summarize(f"路由小模型（τ={args.tau:g}）", list(read_episodes(out / "score")), tasks)
+    report = render_markdown(
+        "路由小模型基线", [s], {"交叉拟合 AUC": f"{data['auc']:.3f}", "任务集": f"{len(jobs)} 个任务 × 1 次"}
+    )
+    (out / "report.md").write_text(report)
+    print(report.split("## 按任务标签")[0])
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    f = sub.add_parser("fit")
+    f.add_argument("runs", nargs="+")
+    f.add_argument("--out", required=True)
+    r = sub.add_parser("run")
+    r.add_argument("scores")
+    r.add_argument("--tau", type=float, default=0.5)
+    r.add_argument("--concurrency", type=int, default=8)
+    r.add_argument("--out", required=True)
+    args = ap.parse_args()
+    fit(args) if args.cmd == "fit" else asyncio.run(run(args))
+
+
+if __name__ == "__main__":
+    main()

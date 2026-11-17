@@ -1,0 +1,56 @@
+import asyncio
+import json
+
+from reflexarc.data.schema import Episode, ExecutorCall, PlannerTurn
+from reflexarc.data.tasks import TaskSpec
+from reflexarc.env.v1 import env_pb2 as pb
+from reflexarc.eval.router_model import cross_fit, samples_from
+from reflexarc.executors.base import ExecutorCard
+from reflexarc.planner.prompt import PlannerContext
+from reflexarc.rollout.policy import ScoredRouter
+
+
+def make(task: str, canvas: bool, success: bool, executor: str = "dom") -> Episode:
+    turn = PlannerTurn(
+        observation_ref="x",
+        features={"has_canvas": canvas, "interactive_count": 10},
+        exec_call=ExecutorCall(executor=executor, subgoal="s", status="claimed_done"),
+    )
+    return Episode(
+        episode_id=task,
+        task_id=task,
+        seed=0,
+        split="dev",
+        env_version="v",
+        code_commit="c",
+        model_ckpt="all-fast",
+        success=success,
+        turns=[turn],
+    )
+
+
+def test_cross_fit_learns_canvas_signal() -> None:
+    tasks, eps = {}, []
+    for i in range(20):
+        canvas = i % 2 == 0
+        tid = f"app.t.{i}"
+        tasks[tid] = TaskSpec(
+            id=tid, app="a", fixture="f", instruction=("看图" if canvas else "填表") + str(i), max_turns=4
+        )
+        eps.append(make(tid, canvas, success=not canvas))
+    eps.append(make("app.t.0", True, False, executor="vision"))  # 第一回合不是快执行器，不进样本
+    samples = samples_from(eps, tasks)
+    assert len(samples) == 20
+    scores, auc = cross_fit(samples)
+    assert auc > 0.9
+    assert scores["app.t.1"] > 0.5 > scores["app.t.0"]
+
+
+def test_scored_router_first_dispatch() -> None:
+    cards = [ExecutorCard(name="dom", description=""), ExecutorCard(name="vision", description="")]
+    router = ScoredRouter(scores={"填表": 0.8, "看图": 0.2}, tau=0.5)
+    for instruction, want in [("填表", "dom"), ("看图", "vision"), ("没见过", "vision")]:
+        ctx = PlannerContext(cards=cards, instruction=instruction)
+        d = asyncio.run(router.decide(ctx, pb.Observation(), None))
+        assert json.loads(d.text)["executor"] == want
+    assert router.name == "score-router@0.5"

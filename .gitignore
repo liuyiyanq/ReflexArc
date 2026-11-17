@@ -13,7 +13,7 @@ __pycache__/
 bin/
 
 # 本地跑出来的轨迹
-runs/
+/runs/
 
 # 本地数据集产物
-data/
+/data/

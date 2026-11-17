@@ -49,8 +49,11 @@ async def main() -> None:
     def report(ep) -> None:
         execs = [t.exec_call.executor for t in ep.turns if t.exec_call]
         fail = f" {ep.failure.category}: {ep.failure.reason[:60]}" if ep.failure and not ep.success else ""
-        print(f"{'✓' if ep.success else '✗'} {ep.task_id} seed{ep.seed} {ep.reward['wall_s']:.1f}s "
-              f"${episode_cost(ep).api_usd:.4f} {'→'.join(execs)}{fail}", flush=True)
+        print(
+            f"{'✓' if ep.success else '✗'} {ep.task_id} seed{ep.seed} {ep.reward['wall_s']:.1f}s "
+            f"${episode_cost(ep).api_usd:.4f} {'→'.join(execs)}{fail}",
+            flush=True,
+        )
 
     t0 = time.monotonic()
     async with EnvClient(args.envd) as client:
@@ -58,12 +61,15 @@ async def main() -> None:
         episodes = await run_batch(loop, jobs, args.concurrency, on_done=report)
 
     ok = sum(e.success for e in episodes)
-    walls = [e.reward["wall_s"] for e in episodes]
+    walls = sorted(e.reward["wall_s"] for e in episodes)
+    p90 = walls[int(0.9 * (len(walls) - 1))]
     vision_calls = sum(t.exec_call.executor == "vision" for e in episodes for t in e.turns if t.exec_call)
     all_calls = sum(1 for e in episodes for t in e.turns if t.exec_call)
-    print(f"\n{policy.name}：成功 {ok}/{len(episodes)}（{ok / len(episodes):.0%}），"
-          f"墙钟中位数 {statistics.median(walls):.1f}s / P90 {sorted(walls)[int(0.9 * (len(walls) - 1))]:.1f}s，"
-          f"总花费 ${gw.budget.spent:.4f}，视觉调用占比 {vision_calls}/{all_calls}，总耗时 {time.monotonic() - t0:.0f}s")
+    print(
+        f"\n{policy.name}：成功 {ok}/{len(episodes)}（{ok / len(episodes):.0%}），"
+        f"墙钟中位数 {statistics.median(walls):.1f}s / P90 {p90:.1f}s，"
+        f"总花费 ${gw.budget.spent:.4f}，视觉调用占比 {vision_calls}/{all_calls}，总耗时 {time.monotonic() - t0:.0f}s"
+    )
     print(f"轨迹写入 {args.out}")
 
 

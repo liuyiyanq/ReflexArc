@@ -62,6 +62,11 @@ class PlannerTurn(BaseModel):
     raw_action: str | None = None
     exec_call: ExecutorCall | None = None
     verifier: VerifierOutput | None = None
+    # 决策时观测到的页面特征（has_iframe、has_canvas、shadow_root_count、interactive_count）
+    features: dict[str, Any] = Field(default_factory=dict)
+    # 决策时和执行器返回后各里程碑是否达成，用于把子目标对齐到里程碑
+    milestones_before: dict[str, bool] = Field(default_factory=dict)
+    milestones_after: dict[str, bool] = Field(default_factory=dict)
 
 
 class Failure(BaseModel):

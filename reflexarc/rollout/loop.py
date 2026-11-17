@@ -114,6 +114,8 @@ class AgentLoop:
             decision = await self.policy.decide(ctx, obs, feedback)
             ctx.add_action(decision.text)
             record = PlannerTurn(
+                features=features_of(obs),
+                milestones_before=milestones_of(obs),
                 observation_ref=ref,
                 prompt_tokens=decision.prompt_tokens,
                 completion_tokens=decision.completion_tokens,
@@ -153,6 +155,7 @@ class AgentLoop:
                 ep.failure = Failure(category="env", reason=result.error_code, turn_index=turn)
                 return ""
             obs = await env.observe()
+            record.milestones_after = milestones_of(obs)
             verifier_out = None
             if self.verifier is not None:
                 verifier_out = await self.verifier.score(action.subgoal, before, obs, result)
@@ -162,6 +165,20 @@ class AgentLoop:
             )
         ep.failure = ep.failure or Failure(category="plan", reason="达到回合上限", turn_index=task.max_turns - 1)
         return ""
+
+
+def features_of(obs: pb.Observation) -> dict:
+    f = obs.features
+    return {
+        "has_iframe": f.has_iframe,
+        "has_canvas": f.has_canvas,
+        "shadow_root_count": f.shadow_root_count,
+        "interactive_count": f.interactive_count,
+    }
+
+
+def milestones_of(obs: pb.Observation) -> dict[str, bool]:
+    return {m.id: m.reached for m in obs.milestones}
 
 
 def action_dict(a: Dispatch | Finish | Abort) -> dict:

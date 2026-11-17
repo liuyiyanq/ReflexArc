@@ -7,7 +7,6 @@
 import argparse
 import asyncio
 import datetime as dt
-import logging
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -18,6 +17,7 @@ from reflexarc.eval.benchmark import render_markdown, summarize
 from reflexarc.executors.dom import DomExecutor
 from reflexarc.executors.gateway import Gateway, GatewayConfig
 from reflexarc.executors.vision import VisionExecutor
+from reflexarc.obs import setup_logging, start_metrics
 from reflexarc.rollout.env_client import EnvClient
 from reflexarc.rollout.loop import AgentLoop, LoopConfig
 from reflexarc.rollout.policy import RuleRouter, TeacherPolicy
@@ -36,10 +36,12 @@ async def main() -> None:
     ap.add_argument("--concurrency", type=int, default=8)
     ap.add_argument("--out", default=f"runs/bench-{dt.datetime.now():%Y%m%d-%H%M}")
     ap.add_argument("--envd", default="127.0.0.1:50051")
+    ap.add_argument("--metrics-port", type=int, default=9465, help="Prometheus 指标端口，0 表示不开")
     ap.add_argument("--report-only", action="store_true", help="不重新运行，只根据已有轨迹生成报告")
     args = ap.parse_args()
 
-    logging.basicConfig(level=logging.WARNING)
+    setup_logging()
+    start_metrics(args.metrics_port)
     load_dotenv(ROOT / ".env")
     out = Path(args.out)
     tasks = {k: t for k, t in load_tasks().items() if not args.tasks or any(k.startswith(p) for p in args.tasks)}

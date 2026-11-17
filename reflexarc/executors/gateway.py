@@ -21,6 +21,7 @@ from typing import Any
 import grpc
 import yaml
 
+from reflexarc import obs
 from reflexarc.data.schema import Cost
 from reflexarc.executors.base import ExecRequest, ExecResult, Executor
 from reflexarc.rollout.env_client import EnvHandle, LeaseLostError
@@ -212,11 +213,14 @@ class Gateway:
 
         attempt = 0
         while True:
-            self.queue_wait_s[platform.name] += await self.buckets[platform.name].acquire()
+            waited = await self.buckets[platform.name].acquire()
+            self.queue_wait_s[platform.name] += waited
+            obs.API_QUEUE_WAIT.labels(platform.name).observe(waited)
             start = time.monotonic()
             try:
                 resp = await self.transport(platform, payload)
             except TransientError as e:
+                obs.API_CALLS.labels(platform.name, role, "transient_error").inc()
                 breaker.record(False)
                 attempt += 1
                 if attempt > self.cfg.max_retries or not breaker.allow():
@@ -227,6 +231,9 @@ class Gateway:
             breaker.record(True)
             result = self._parse(r, platform, resp, time.monotonic() - start)
             self.budget.add(result.cost_usd)
+            obs.API_CALLS.labels(platform.name, role, "ok").inc()
+            obs.API_COST.labels(role).inc(result.cost_usd)
+            obs.API_LATENCY.labels(role).observe(result.latency_s)
             return result
 
     @staticmethod
@@ -261,6 +268,8 @@ class Gateway:
         except grpc.aio.AioRpcError as e:
             result = ExecResult(status="error", message=e.details() or "", error_code=f"env_{e.code().name.lower()}")
         result.latency_s = time.monotonic() - start
+        obs.EXECUTOR_CALLS.labels(executor.name, result.error_code or result.status).inc()
+        obs.EXECUTOR_LATENCY.labels(executor.name).observe(result.latency_s)
         return result
 
 

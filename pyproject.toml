@@ -8,6 +8,7 @@ dependencies = [
     "grpcio>=1.85.1",
     "openai>=3.52.0",
     "playwright>=1.65.2",
+    "prometheus-client>=0.26.0",
     "protobuf>=7.36.2",
     "pydantic>=2.14.3",
     "python-dotenv>=1.2.4",

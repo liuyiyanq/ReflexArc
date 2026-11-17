@@ -9,3 +9,7 @@ scrape_configs:
   - job_name: envd
     static_configs:
       - targets: ["host.docker.internal:9464"]
+  # rollout / benchmark 进程（scripts/run_rollout.py、run_bench.py）跑在宿主机上
+  - job_name: rollout
+    static_configs:
+      - targets: ["host.docker.internal:9465"]

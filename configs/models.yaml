@@ -29,21 +29,22 @@ roles:
     price_in: 0.065
     price_out: 0.26
     extra_body: {reasoning: {enabled: false}}
-  # 视觉执行器
+  # 视觉执行器。EXE-04 在 shop-admin 13 个多步任务上（全程视觉、全分辨率截图）对比：
+  # seed-2.0-mini 8/13，UI-TARS-1.5-7B 4/13，Qwen3-VL-30B-A3B 4/13，qwen3.5-flash 3/13，默认用 seed-2.0-mini
   vision:
-    platform: openrouter
-    model: bytedance/ui-tars-1.5-7b
-    price_in: 0.10
-    price_out: 0.20
-    coord: uitars
-  # 视觉执行器的对比候选（EXE-04）
-  vision_seed:
     platform: openrouter
     model: bytedance-seed/seed-2.0-mini
     price_in: 0.10
     price_out: 0.40
     extra_body: {reasoning: {enabled: false}}
     coord: norm1000
+  # 视觉执行器的对比候选
+  vision_uitars:
+    platform: openrouter
+    model: bytedance/ui-tars-1.5-7b
+    price_in: 0.10
+    price_out: 0.20
+    coord: uitars
   vision_qwen3vl:
     platform: openrouter
     model: qwen/qwen3-vl-30b-a3b-instruct

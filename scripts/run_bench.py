@@ -1,0 +1,74 @@
+"""benchmark runner：任务集 × 配置 × 重复次数，每个配置写一份轨迹，最后生成 markdown 报告。
+
+用法（envd 需已启动）：
+  uv run python scripts/run_bench.py --configs fast vision rule --repeats 1 --out runs/bench-m2
+"""
+
+import argparse
+import asyncio
+import datetime as dt
+import logging
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from reflexarc.data.tasks import load_tasks
+from reflexarc.data.writer import TrajectoryWriter, read_episodes
+from reflexarc.eval.benchmark import render_markdown, summarize
+from reflexarc.executors.dom import DomExecutor
+from reflexarc.executors.gateway import Gateway, GatewayConfig
+from reflexarc.executors.vision import VisionExecutor
+from reflexarc.rollout.env_client import EnvClient
+from reflexarc.rollout.loop import AgentLoop, LoopConfig
+from reflexarc.rollout.policy import RuleRouter, TeacherPolicy
+from reflexarc.rollout.runner import run_batch
+
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG_NAMES = {"fast": "全程快执行器", "vision": "全程视觉", "rule": "规则路由", "teacher": "teacher"}
+
+
+async def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--configs", nargs="+", default=["fast", "vision", "rule"], choices=list(CONFIG_NAMES))
+    ap.add_argument("--tasks", nargs="*", default=[], help="任务 id 前缀，默认全部")
+    ap.add_argument("--repeats", type=int, default=1)
+    ap.add_argument("--vision-role", default="vision", help="视觉执行器使用的模型角色（configs/models.yaml）")
+    ap.add_argument("--concurrency", type=int, default=8)
+    ap.add_argument("--out", default=f"runs/bench-{dt.datetime.now():%Y%m%d-%H%M}")
+    ap.add_argument("--envd", default="127.0.0.1:50051")
+    ap.add_argument("--report-only", action="store_true", help="不重新运行，只根据已有轨迹生成报告")
+    args = ap.parse_args()
+
+    logging.basicConfig(level=logging.WARNING)
+    load_dotenv(ROOT / ".env")
+    out = Path(args.out)
+    tasks = {k: t for k, t in load_tasks().items() if not args.tasks or any(k.startswith(p) for p in args.tasks)}
+    jobs = [(tasks[k], seed) for seed in range(args.repeats) for k in sorted(tasks)]
+
+    if not args.report_only:
+        gw = Gateway(GatewayConfig.load(ROOT / "configs" / "models.yaml"))
+        executors = {"dom": DomExecutor(gw), "vision": VisionExecutor(gw, role=args.vision_role)}
+        async with EnvClient(args.envd) as client:
+            for cfg in args.configs:
+                policy = TeacherPolicy(gw) if cfg == "teacher" else RuleRouter(cfg)
+                loop = AgentLoop(
+                    client, policy, executors, gw, TrajectoryWriter(out / cfg), cfg=LoopConfig(split="bench")
+                )
+                eps = await run_batch(loop, jobs, args.concurrency)
+                ok = sum(e.success for e in eps)
+                print(f"{CONFIG_NAMES[cfg]}：{ok}/{len(eps)}，累计花费 ${gw.budget.spent:.4f}", flush=True)
+
+    summaries = [summarize(CONFIG_NAMES[c], list(read_episodes(out / c)), tasks) for c in args.configs]
+    meta = {
+        "生成时间": f"{dt.datetime.now():%Y-%m-%d %H:%M}",
+        "任务集": f"{len(tasks)} 个任务 × {args.repeats} 次",
+        "并发": str(args.concurrency),
+        "执行器模型": f"dom = configs/models.yaml 的 dom 角色，vision = {args.vision_role} 角色",
+    }
+    report = render_markdown("M2 基线报告", summaries, meta)
+    (out / "report.md").write_text(report)
+    print(report)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

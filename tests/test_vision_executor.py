@@ -87,7 +87,7 @@ def test_run_uitars() -> None:
         ],
     )
     env = FakeEnv()
-    r = asyncio.run(VisionExecutor(gw).run(ExecRequest("搜索蓝色", 6, 60), env))
+    r = asyncio.run(VisionExecutor(gw, full_res=False).run(ExecRequest("搜索蓝色", 6, 60), env))
     assert r.status == "claimed_done" and r.message == "完成"
     assert [s.action for s in r.steps] == ["click", "type", "scroll"]
     click = env.steps[0].click
@@ -106,7 +106,7 @@ def test_run_uitars() -> None:
 def test_run_norm1000_with_errors() -> None:
     gw = ScriptedGateway("norm1000", ["随便说说", 'Action: hotkey("f13")', "Action: click(500, 500)"])
     env = FakeEnv(invalid_keys={"f13"})
-    r = asyncio.run(VisionExecutor(gw).run(ExecRequest("点中间", 3, 60), env))
+    r = asyncio.run(VisionExecutor(gw, full_res=False).run(ExecRequest("点中间", 3, 60), env))
     assert r.status == "step_limit"
     assert [(s.action, s.ok) for s in r.steps] == [("invalid", False), ("key", False), ("click", True)]
     assert (env.steps[0].click.x, env.steps[0].click.y) == pytest.approx((640, 400))

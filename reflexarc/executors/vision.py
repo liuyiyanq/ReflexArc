@@ -11,9 +11,11 @@ import base64
 import math
 import re
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 import grpc
+from playwright.async_api import async_playwright
 
 from reflexarc.data.schema import Cost, PrimitiveStep
 from reflexarc.env.v1 import env_pb2 as pb
@@ -150,10 +152,12 @@ class VisionExecutor:
     name = "vision"
     card = CARD
 
-    def __init__(self, gateway: Gateway, role: str = "vision") -> None:
+    def __init__(self, gateway: Gateway, role: str = "vision", full_res: bool = True) -> None:
         self.gateway = gateway
         self.role = role
         self.coord = gateway.cfg.roles[role].coord or "norm1000"
+        # 给 Planner 的观测截图只有 768 宽；视觉模型用全分辨率截图定位更准，经 CDP 直接截取
+        self.full_res = full_res
 
     def prompt(self, subgoal: str, w: int, h: int) -> str:
         if self.coord == "uitars":
@@ -161,11 +165,30 @@ class VisionExecutor:
         return GENERIC_PROMPT.format(instruction=subgoal, coord=COORD_HINT[self.coord].format(w=w, h=h))
 
     async def run(self, req: ExecRequest, env: EnvHandle) -> ExecResult:
+        if not self.full_res:
+            return await self._loop(req, env, env.observe)
+        async with async_playwright() as pw:
+            browser = await pw.chromium.connect_over_cdp(env.cdp_url)
+            try:
+                page = browser.contexts[0].pages[0]
+
+                async def shoot() -> pb.Observation:
+                    png = await page.screenshot()
+                    w, h = await page.evaluate("[window.innerWidth, window.innerHeight]")
+                    return pb.Observation(screenshot=png, screenshot_width=w, screenshot_height=h, screenshot_scale=1.0)
+
+                return await self._loop(req, env, shoot)
+            finally:
+                await browser.close()
+
+    async def _loop(
+        self, req: ExecRequest, env: EnvHandle, screenshot: Callable[[], Awaitable[pb.Observation]]
+    ) -> ExecResult:
         history: list[str] = []
         steps: list[PrimitiveStep] = []
         cost = Cost()
         for _ in range(req.max_steps):
-            obs = await env.observe()
+            obs = await screenshot()
             w, h = obs.screenshot_width, obs.screenshot_height
             text = self.prompt(req.subgoal, w, h)
             if history:

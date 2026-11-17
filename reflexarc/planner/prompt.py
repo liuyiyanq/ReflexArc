@@ -18,7 +18,8 @@ MAX_CONTEXT_TOKENS = 16_000
 IMAGE_TOKENS = 360
 MESSAGE_SUMMARY_CHARS = 200
 
-SYSTEM_TEMPLATE = """你是网页自动化任务的规划器。你不直接操作页面，而是把任务拆成子目标，交给合适的执行器去做，并根据结果决定下一步。
+SYSTEM_TEMPLATE = """你是网页自动化任务的规划器。你不直接操作页面，\
+而是把任务拆成子目标，交给合适的执行器去做，并根据结果决定下一步。
 
 可用的执行器：
 {cards}

@@ -109,7 +109,9 @@ func TestPage_Do(t *testing.T) {
 		{
 			name:    "回车提交",
 			actions: []*envv1.Action{goTo("/form"), click(150, 115), typ("abc"), key("Enter")},
-			check:   func(t *testing.T) { assert.Equal(t, "收到：abc", eval(t, "document.getElementById('r').textContent")) },
+			check: func(t *testing.T) {
+				assert.Equal(t, "收到：abc", eval(t, "document.getElementById('r').textContent"))
+			},
 		},
 		{
 			name:    "全选后删除",
@@ -119,7 +121,9 @@ func TestPage_Do(t *testing.T) {
 		{
 			name:    "点击后等异步请求返回、DOM 更新",
 			actions: []*envv1.Action{goTo("/form"), click(350, 165)},
-			check:   func(t *testing.T) { assert.Equal(t, "数据已加载", eval(t, "document.getElementById('out').textContent")) },
+			check: func(t *testing.T) {
+				assert.Equal(t, "数据已加载", eval(t, "document.getElementById('out').textContent"))
+			},
 		},
 		{
 			name: "滚动",

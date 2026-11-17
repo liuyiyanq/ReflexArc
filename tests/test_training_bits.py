@@ -1,0 +1,129 @@
+"""训练相关的纯逻辑单测：奖励函数、Verifier 指标与校准、SFT 对话构造与损失掩码。
+
+依赖 torch 的部分在没装 train 依赖（CI）时跳过。
+"""
+
+import pytest
+
+from reflexarc.data.schema import Cost, Episode, ExecutorCall, Failure, PlannerTurn, PrimitiveStep, VerifierOutput
+from reflexarc.rl.reward import (
+    LatencyModel,
+    References,
+    RewardConfig,
+    advantages,
+    group_rewards,
+    milestone_fraction,
+    reward,
+)
+
+
+def ep(task="t", success=True, steps=3, usd=0.002, executor="dom", invalid=0, env=False, probs=None) -> Episode:
+    turns = [
+        PlannerTurn(
+            observation_ref="x",
+            action={"action": "dispatch"},
+            exec_call=ExecutorCall(
+                executor=executor,
+                subgoal="s",
+                status="claimed_done",
+                latency_s=2.0 * steps,
+                cost=Cost(api_usd=usd),
+                steps=[PrimitiveStep(action="click")] * steps,
+            ),
+            verifier=VerifierOutput(p_done=0.9, milestone_probs=probs or {}),
+        )
+    ]
+    turns += [PlannerTurn(observation_ref="x", raw_action="乱写") for _ in range(invalid)]
+    return Episode(
+        episode_id="e",
+        task_id=task,
+        seed=0,
+        split="train",
+        env_version="v",
+        code_commit="c",
+        model_ckpt="p",
+        success=success,
+        turns=turns,
+        failure=Failure(category="env", reason="x") if env else None,
+    )
+
+
+def test_reward_config_constraint() -> None:
+    RewardConfig()
+    with pytest.raises(ValueError):
+        RewardConfig(lambda_t=0.3, lambda_c=0.2)
+
+
+def test_reward_terms() -> None:
+    cfg = RewardConfig()
+    lat = LatencyModel(step_s={"dom": 2.0, "vision": 5.0}, planner_turn_s=1.0)
+    refs = References(t_ref={"t": 7.0}, c_ref={"t": 0.002})
+    # 与基线同样耗时、同样花费：1 − 0.1 − 0.1
+    assert reward(ep(), cfg, lat, refs) == pytest.approx(0.8)
+    # 里程碑全部达成再加 α
+    assert reward(ep(probs={"a": 0.9, "b": 0.7}), cfg, lat, refs) == pytest.approx(0.9)
+    # 更快更省得分更高；超过基线 2 倍封顶
+    assert reward(ep(steps=1, usd=0.001), cfg, lat, refs) > 0.8
+    assert reward(ep(steps=100, usd=1.0), cfg, lat, refs) == pytest.approx(1 - 0.2 - 0.2)
+    # 格式错误惩罚有上限；失败轨迹的最高分低于成功轨迹的最低分
+    worst_success = reward(ep(steps=100, usd=1.0, invalid=10), cfg, lat, refs)
+    best_failure = reward(ep(success=False, steps=1, usd=0.0, probs={"a": 1.0}), cfg, lat, refs)
+    assert worst_success == pytest.approx(0.5) and best_failure < worst_success
+    assert reward(ep(env=True), cfg, lat, refs) is None
+
+
+def test_latency_and_groups() -> None:
+    lat = LatencyModel.fit([ep(steps=2), ep(steps=4, executor="vision")], planner_turn_s=1.5)
+    assert lat.step_s == {"dom": 2.0, "vision": 2.0}
+    assert lat.estimate(ep(steps=3)) == pytest.approx(1.5 + 6.0)
+    cfg = RewardConfig()
+    refs = References.fit([ep(executor="vision"), ep(executor="vision", steps=5)], lat, cfg)
+    assert refs.t_ref["t"] == pytest.approx(1.5 + 2.0 * 4)
+    group = [ep(), ep(success=False), ep(env=True), ep(env=True)]
+    assert len(group_rewards(group, cfg, lat, refs)) == 2
+    assert group_rewards([ep(), ep(env=True), ep(env=True), ep(env=True)], cfg, lat, refs) is None
+    assert milestone_fraction(ep(probs={"a": 0.2}), 0.5) == 0.0
+
+
+def test_advantages() -> None:
+    adv = advantages([1.0, 0.0, 0.0, 1.0])
+    assert adv == pytest.approx([1.0, -1.0, -1.0, 1.0])
+    assert advantages([0.5, 0.5]) == [0.0, 0.0]
+
+
+def test_verifier_metrics() -> None:
+    torch = pytest.importorskip("torch")
+    from reflexarc.verifier.labels import VerifierSample
+    from reflexarc.verifier.train import ece, fit_temperature, metrics, split_by_task
+
+    m = metrics([0.9, 0.8, 0.2, 0.7], [1, 0, 0, 1], 0.5)
+    assert m["accuracy"] == 0.75 and m["false_complete_rate"] == 0.5
+    assert ece([1.0, 0.0], [1, 0]) == 0.0
+    # 过度自信的 logit：校准后温度大于 1
+    logits = torch.tensor([6.0, 6.0, -6.0, -6.0, 6.0, -6.0])
+    labels = torch.tensor([1.0, 0.0, 0.0, 1.0, 1.0, 0.0])
+    assert fit_temperature(logits, labels) > 1.0
+
+    def s(task: str) -> VerifierSample:
+        return VerifierSample("i", "e", 0, task, "", "", "dom", "claimed_done", "", "a", "b", label=1)
+
+    train, val = split_by_task([s(t) for t in "aabbccddee"], 0.2, 0)
+    assert {x.task_id for x in train}.isdisjoint({x.task_id for x in val}) and len(val) == 2
+
+
+def test_sft_conversation_and_mask() -> None:
+    pytest.importorskip("torch")
+    from reflexarc.executors.base import ExecutorCard
+    from reflexarc.planner.sft import assistant_mask, conversation
+
+    cards = [ExecutorCard(name="dom", description="d")]
+    good = ep()
+    good.turns[0].prompt_text = "任务：发货"
+    conv = conversation(good, cards)
+    assert [m["role"] for m in conv["messages"]] == ["system", "user", "assistant"]
+    assert conv["images"] == ["x"] and conv["messages"][1]["content"][0] == {"type": "image"}
+    assert conversation(ep(success=False), cards) is None
+    assert conversation(ep(), cards) is None, "缺输入文字的轨迹不要"
+    # 1 2 3 是 “<|im_start|>assistant\n”，9 是 <|im_end|>
+    ids = [7, 1, 2, 3, 5, 6, 9, 8, 1, 2, 3, 4, 9]
+    assert assistant_mask(ids, [1, 2, 3], 9) == [0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1]

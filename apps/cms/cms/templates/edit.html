@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ '写文章' if a.id is none else '编辑文章' }}{% endblock %}
+{% block content %}
+<form id="article-form" class="form" method="post" action="{{ '/articles' if a.id is none else '/articles/' ~ a.id }}">
+  <label for="title">标题</label>
+  <input id="title" name="title" value="{{ a.title }}" maxlength="64">
+
+  <div class="row"><span class="field-name">分类</span>
+    <cms-select name="category" value="{{ a.category }}" options="{{ categories | join('|') }}"></cms-select></div>
+  <div class="row"><span class="field-name">标签</span>
+    <cms-tags name="tags" value="{{ a.tags }}"></cms-tags></div>
+  <div class="row"><span class="field-name">发布状态</span>
+    <cms-switch name="status" on="published" off="draft" value="{{ a.status }}" text-on="已发布" text-off="草稿"></cms-switch></div>
+  <div class="row"><span class="field-name">首页推荐</span>
+    <cms-switch name="featured" on="1" off="0" value="{{ a.featured }}" text-on="推荐" text-off="不推荐"></cms-switch></div>
+
+  <span class="field-name">正文</span>
+  <iframe id="body-frame" title="正文编辑器" src="{{ '/articles/new/body' if a.id is none else '/articles/' ~ a.id ~ '/body' }}"></iframe>
+  <input type="hidden" name="body" id="body-input">
+
+  <div class="form-actions">
+    <a class="btn" href="/">返回</a>
+    <button class="btn btn-primary" type="submit">保存文章</button>
+  </div>
+</form>
+{% endblock %}
+{% block script %}
+<script src="/static/components.js"></script>
+<script>
+  document.getElementById('article-form').addEventListener('submit', () => {
+    const doc = document.getElementById('body-frame').contentDocument;
+    document.getElementById('body-input').value = doc.getElementById('editor').innerHTML;
+  });
+</script>
+{% endblock %}

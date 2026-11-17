@@ -22,8 +22,7 @@ PAGE_TEXT_CHARS = 2500
 ACTION_TIMEOUT_MS = 3000
 SETTLE_MS = 400
 
-SNAPSHOT_JS = (
-    r"""
+SNAPSHOT_JS = r"""
 () => {
   document.querySelectorAll('[data-ai-idx]').forEach(e => e.removeAttribute('data-ai-idx'));
   const sel = 'a,button,input,select,textarea,[role=button],[role=link],[role=checkbox],[role=tab],[onclick]';
@@ -55,11 +54,9 @@ SNAPSHOT_JS = (
     out.push(d); i++;
   }
   return {url: location.pathname + location.search, title: document.title,
-          text: document.body.innerText.slice(0, %d), elements: out};
+          text: document.body.innerText.slice(0, __TEXT_CHARS__), elements: out};
 }
-"""
-    % PAGE_TEXT_CHARS
-)
+""".replace("__TEXT_CHARS__", str(PAGE_TEXT_CHARS))
 
 SYSTEM = """你是一个网页操作执行器。每一步你会看到页面的可见文本和带编号的可交互控件列表，输出下一步的一个动作。
 只输出一行 JSON，不要输出其他内容。可用动作：

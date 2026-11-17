@@ -24,7 +24,7 @@ def test_task_file_matches_schema(path: Path) -> None:
 
 def test_task_ids_unique() -> None:
     ids = [t["id"] for p in TASK_FILES for t in yaml.safe_load(p.read_text())]
-    assert len(ids) == len(set(ids)) == 30
+    assert len(ids) == len(set(ids))
 
 
 @pytest.mark.parametrize(

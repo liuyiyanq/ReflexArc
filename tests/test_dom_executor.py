@@ -93,7 +93,12 @@ def test_parse_action(text, want) -> None:
 
 
 def test_render() -> None:
-    snap = {"title": "订单", "url": "/orders", "text": "订单列表", "elements": [{"i": 0, "tag": "button", "text": "查询"}]}
+    snap = {
+        "title": "订单",
+        "url": "/orders",
+        "text": "订单列表",
+        "elements": [{"i": 0, "tag": "button", "text": "查询"}],
+    }
     out = render("查询订单", [], snap)
     assert out.startswith("子目标：查询订单")
     assert "（无）" in out and '{"i": 0, "tag": "button", "text": "查询"}' in out

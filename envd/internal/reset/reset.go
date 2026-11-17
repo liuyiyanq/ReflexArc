@@ -3,6 +3,7 @@ package reset
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/go-sql-driver/mysql"
 	"github.com/pkg/errors"
 	"github.com/redis/go-redis/v9"
 )
@@ -122,7 +124,12 @@ func (r *Resetter) Drop(ctx context.Context, inst Instance) error {
 func (r *Resetter) Reset(ctx context.Context, inst Instance, seed int64, now time.Time) (Timings, error) {
 	var tm Timings
 	start := time.Now()
-	if err := r.resetMySQL(ctx, inst); err != nil {
+	err := r.resetMySQL(ctx, inst)
+	// 拿到的是已经失效的连接时，换一个新连接重试一次；整表覆盖写，重试是安全的
+	if isBadConn(err) {
+		err = r.resetMySQL(ctx, inst)
+	}
+	if err != nil {
 		return tm, err
 	}
 	tm.MySQL = time.Since(start)
@@ -140,6 +147,10 @@ func (r *Resetter) Reset(ctx context.Context, inst Instance, seed int64, now tim
 	tm.App = time.Since(t)
 	tm.Total = time.Since(start)
 	return tm, nil
+}
+
+func isBadConn(err error) bool {
+	return errors.Is(err, driver.ErrBadConn) || errors.Is(err, mysql.ErrInvalidConn)
 }
 
 func (r *Resetter) resetMySQL(ctx context.Context, inst Instance) error {

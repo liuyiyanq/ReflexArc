@@ -16,6 +16,7 @@ from reflexarc.data.writer import TrajectoryWriter, read_episodes
 from reflexarc.eval.benchmark import render_markdown, summarize
 from reflexarc.executors.dom import DomExecutor
 from reflexarc.executors.gateway import Gateway, GatewayConfig
+from reflexarc.executors.jev import JevExecutor
 from reflexarc.executors.vision import VisionExecutor
 from reflexarc.obs import setup_logging, start_metrics
 from reflexarc.rollout.env_client import EnvClient
@@ -36,6 +37,7 @@ async def main() -> None:
     ap.add_argument("--concurrency", type=int, default=8)
     ap.add_argument("--out", default=f"runs/bench-{dt.datetime.now():%Y%m%d-%H%M}")
     ap.add_argument("--envd", default="127.0.0.1:50051")
+    ap.add_argument("--fast", default="dom", choices=["dom", "jev"], help="规则策略里的快执行器")
     ap.add_argument("--metrics-port", type=int, default=9465, help="Prometheus 指标端口，0 表示不开")
     ap.add_argument("--report-only", action="store_true", help="不重新运行，只根据已有轨迹生成报告")
     args = ap.parse_args()
@@ -49,10 +51,14 @@ async def main() -> None:
 
     if not args.report_only:
         gw = Gateway(GatewayConfig.load(ROOT / "configs" / "models.yaml"))
-        executors = {"dom": DomExecutor(gw), "vision": VisionExecutor(gw, role=args.vision_role)}
+        executors = {
+            "dom": DomExecutor(gw),
+            "jev": JevExecutor(gw),
+            "vision": VisionExecutor(gw, role=args.vision_role),
+        }
         async with EnvClient(args.envd) as client:
             for cfg in args.configs:
-                policy = TeacherPolicy(gw) if cfg == "teacher" else RuleRouter(cfg)
+                policy = TeacherPolicy(gw) if cfg == "teacher" else RuleRouter(cfg, fast=args.fast)
                 loop = AgentLoop(
                     client, policy, executors, gw, TrajectoryWriter(out / cfg), cfg=LoopConfig(split="bench")
                 )
@@ -65,7 +71,7 @@ async def main() -> None:
         "生成时间": f"{dt.datetime.now():%Y-%m-%d %H:%M}",
         "任务集": f"{len(tasks)} 个任务 × {args.repeats} 次",
         "并发": str(args.concurrency),
-        "执行器模型": f"dom = configs/models.yaml 的 dom 角色，vision = {args.vision_role} 角色",
+        "执行器": f"快执行器 = {args.fast}，视觉 = vision（{args.vision_role} 角色），模型见 configs/models.yaml",
     }
     report = render_markdown("M2 基线报告", summaries, meta)
     (out / "report.md").write_text(report)

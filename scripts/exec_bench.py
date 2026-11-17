@@ -21,6 +21,7 @@ from dotenv import load_dotenv
 from reflexarc.executors.base import ExecRequest
 from reflexarc.executors.dom import DomExecutor
 from reflexarc.executors.gateway import Gateway, GatewayConfig
+from reflexarc.executors.jev import JevExecutor
 from reflexarc.rollout.env_client import EnvClient
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,7 +67,7 @@ async def run_one(client, gw, executor, task_id: str, subgoal: str, max_steps: i
 
 async def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--executor", default="dom", choices=["dom"])
+    ap.add_argument("--executor", default="dom", choices=["dom", "jev"])
     ap.add_argument("--role", default="dom")
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--max-steps", type=int, default=12)
@@ -76,7 +77,7 @@ async def main() -> None:
 
     load_dotenv(ROOT / ".env")
     gw = Gateway(GatewayConfig.load(ROOT / "configs" / "models.yaml"))
-    executor = DomExecutor(gw, role=args.role)
+    executor = JevExecutor(gw) if args.executor == "jev" else DomExecutor(gw, role=args.role)
     instructions = load_instructions()
     jobs = [(t, r) for r in range(args.runs) for t in SUBGOAL_TASKS]
     sem = asyncio.Semaphore(args.concurrency)
@@ -102,7 +103,9 @@ async def main() -> None:
     ok = sum(r["success"] for r in rows)
     claimed = sum(r["status"] == "claimed_done" for r in rows)
     false_claims = sum(r["status"] == "claimed_done" and not r["success"] for r in rows)
-    model = gw.cfg.roles[args.role].model
+    model = (
+        "jev-latest + " + gw.cfg.roles["jev_text"].model if args.executor == "jev" else gw.cfg.roles[args.role].model
+    )
     print(
         f"\n{args.executor} / {model}：成功 {ok}/{len(rows)}（{ok / len(rows):.0%}），"
         f"自报完成 {claimed}/{len(rows)}，误报完成 {false_claims}"

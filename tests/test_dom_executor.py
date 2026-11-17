@@ -12,7 +12,8 @@ PAGE = """<!doctype html><meta charset="utf-8"><title>设置</title>
 <label for="email">通知邮箱</label><input id="email" value="old@example.com">
 <label><input type="checkbox" id="sms" checked> 短信通知</label>
 <select id="city"><option>北京</option><option>上海</option></select>
-<button onclick="document.getElementById('msg').textContent = '已保存：' + document.getElementById('email').value">保存</button>
+<button onclick="const v = document.getElementById('email').value;
+  document.getElementById('msg').textContent = '已保存：' + v">保存</button>
 <div id="msg"></div>
 <input type="hidden" name="csrf" value="x">"""
 

@@ -39,7 +39,8 @@ SNAPSHOT_JS = (
     const row = el.closest('tr, li');
     const d = {i, tag: el.tagName.toLowerCase()};
     if (el.tagName === 'INPUT' && el.type) d.type = el.type;
-    const text = (el.innerText || el.value || el.placeholder || el.getAttribute('aria-label') || '').trim().slice(0, 40);
+    const raw = el.innerText || el.value || el.placeholder || el.getAttribute('aria-label') || '';
+    const text = raw.trim().slice(0, 40);
     if (text) d.text = text;
     if (label && label !== text) d.label = label.slice(0, 40);
     if (row) d.row = row.innerText.replace(/\s+/g, ' ').slice(0, 80);

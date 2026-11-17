@@ -24,7 +24,8 @@ from reflexarc.rollout.env_client import EnvHandle
 
 SCROLL_PX = 500
 
-UITARS_PROMPT = """You are a GUI agent. You are given a task and your action history, with screenshots. You need to perform the next action to complete the task.
+UITARS_PROMPT = """You are a GUI agent. You are given a task and your action history, with screenshots. \
+You need to perform the next action to complete the task.
 
 ## Output Format
 ```

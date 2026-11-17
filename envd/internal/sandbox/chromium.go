@@ -186,7 +186,7 @@ func waitDevTools(ctx context.Context, dataDir string, done <-chan struct{}) (st
 				lines = append(lines, strings.TrimSpace(sc.Text()))
 			}
 			_ = f.Close()
-			if len(lines) >= 2 && lines[0] != "" && lines[1] != "" {
+			if sc.Err() == nil && len(lines) >= 2 && lines[0] != "" && lines[1] != "" {
 				return fmt.Sprintf("ws://127.0.0.1:%s%s", lines[0], lines[1]), nil
 			}
 		}

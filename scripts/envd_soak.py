@@ -63,8 +63,13 @@ def run_one(stub, pw, golden, task_id: str, seed: int) -> dict:
         finally:
             browser.close()
         v = stub.Verify(pb.VerifyRequest(env_id=env.env_id, answer=answer), timeout=30)
-        return {"task": task_id, "reset_s": reset_s, "ax_hash": ax_hash, "success": v.success,
-                "total_s": time.monotonic() - t0}
+        return {
+            "task": task_id,
+            "reset_s": reset_s,
+            "ax_hash": ax_hash,
+            "success": v.success,
+            "total_s": time.monotonic() - t0,
+        }
     finally:
         stub.Release(pb.ReleaseRequest(env_id=env.env_id), timeout=10)
 
@@ -72,7 +77,11 @@ def run_one(stub, pw, golden, task_id: str, seed: int) -> dict:
 def repro(args) -> None:
     stub = env_pb2_grpc.EnvServiceStub(grpc.insecure_channel(ADDR))
     golden = load_golden()
-    tasks = args.tasks or ["shop.order.ship_oldest_003", "shop.refund.distractor_012", "shop.product.offline_zero_stock_022"]
+    tasks = args.tasks or [
+        "shop.order.ship_oldest_003",
+        "shop.refund.distractor_012",
+        "shop.product.offline_zero_stock_022",
+    ]
     ok = True
     with sync_playwright() as pw:
         for task_id in tasks:
@@ -85,8 +94,11 @@ def repro(args) -> None:
                     print(f"  {task_id}: {i + 1}/{args.runs}", flush=True)
             consistent = len(hashes) == 1 and all(results)
             ok &= consistent
-            print(f"{'✓' if consistent else '✗'} {task_id}: {args.runs} 次重置，无障碍树哈希 {len(hashes)} 种，"
-                  f"Verify 成功 {sum(results)}/{args.runs}", flush=True)
+            print(
+                f"{'✓' if consistent else '✗'} {task_id}: {args.runs} 次重置，无障碍树哈希 {len(hashes)} 种，"
+                f"Verify 成功 {sum(results)}/{args.runs}",
+                flush=True,
+            )
     raise SystemExit(0 if ok else 1)
 
 
@@ -104,13 +116,19 @@ def sample() -> dict:
     ps = subprocess.run(["ps", "-axo", "pid,rss,command"], capture_output=True, text=True).stdout.splitlines()
     envd_rss = sum(int(line.split()[1]) for line in ps if "bin/envd -config" in line and "grep" not in line)
     chrome = sum(1 for line in ps if str(WORK_DIR) in line and "--type=" not in line)
-    containers = subprocess.run(["docker", "ps", "-q", "--filter", "name=reflexarc-env-"],
-                                capture_output=True, text=True).stdout.split()
+    containers = subprocess.run(
+        ["docker", "ps", "-q", "--filter", "name=reflexarc-env-"], capture_output=True, text=True
+    ).stdout.split()
     leftovers = len(list(WORK_DIR.iterdir())) if WORK_DIR.exists() else 0
     return {
-        "t": time.time(), "envd_rss_mb": envd_rss / 1024, "chrome_browsers": chrome, "containers": len(containers),
-        "work_dirs": leftovers, "goroutines": scrape("go_goroutines"),
-        "instances": scrape("envd_pool_instances"), "quarantined": scrape("envd_pool_quarantined_total"),
+        "t": time.time(),
+        "envd_rss_mb": envd_rss / 1024,
+        "chrome_browsers": chrome,
+        "containers": len(containers),
+        "work_dirs": leftovers,
+        "goroutines": scrape("go_goroutines"),
+        "instances": scrape("envd_pool_instances"),
+        "quarantined": scrape("envd_pool_quarantined_total"),
         "expired": scrape("envd_pool_leases_expired_total"),
     }
 
@@ -147,32 +165,44 @@ def soak(args) -> None:
         samples.append(s)
         with lock:
             done, failed = len(results), sum(not r["success"] for r in results)
-        print(f"[{(s['t'] - samples[0]['t']) / 60:5.1f} min] 完成 {done} 条（Verify 失败 {failed}，异常 {len(errors)}）"
-              f" envd {s['envd_rss_mb']:.0f}MB goroutines {s['goroutines']:.0f} 浏览器 {s['chrome_browsers']}"
-              f" 容器 {s['containers']} 实例 {s['instances']:.0f}", flush=True)
+        print(
+            f"[{(s['t'] - samples[0]['t']) / 60:5.1f} min] 完成 {done} 条（Verify 失败 {failed}，异常 {len(errors)}）"
+            f" envd {s['envd_rss_mb']:.0f}MB goroutines {s['goroutines']:.0f} 浏览器 {s['chrome_browsers']}"
+            f" 容器 {s['containers']} 实例 {s['instances']:.0f}",
+            flush=True,
+        )
     for t in threads:
         t.join()
     time.sleep(5)
     samples.append(sample())
 
     cold = [r["reset_s"] for r in results[: args.workers]]
-    warm = [r["reset_s"] for r in results[args.workers:]] or cold
+    warm = [r["reset_s"] for r in results[args.workers :]] or cold
     after_warmup = [s for s in samples if s["t"] - samples[0]["t"] > 120] or samples
     report = {
-        "workers": args.workers, "minutes": args.minutes, "episodes": len(results),
-        "verify_failed": sum(not r["success"] for r in results), "errors": errors[:50], "error_count": len(errors),
+        "workers": args.workers,
+        "minutes": args.minutes,
+        "episodes": len(results),
+        "verify_failed": sum(not r["success"] for r in results),
+        "errors": errors[:50],
+        "error_count": len(errors),
         "reset_s": {
             "cold_p50": statistics.median(cold) if cold else None,
-            "warm_p50": quantile(warm, 0.5), "warm_p95": quantile(warm, 0.95), "warm_p99": quantile(warm, 0.99),
+            "warm_p50": quantile(warm, 0.5),
+            "warm_p95": quantile(warm, 0.95),
+            "warm_p99": quantile(warm, 0.99),
         },
         "episode_s_p50": quantile([r["total_s"] for r in results], 0.5),
         "leak_check": {
             "max_chrome_browsers": max(s["chrome_browsers"] for s in samples),
             "max_containers": max(s["containers"] for s in samples),
             "max_work_dirs": max(s["work_dirs"] for s in samples),
-            "envd_rss_mb_first": after_warmup[0]["envd_rss_mb"], "envd_rss_mb_last": samples[-1]["envd_rss_mb"],
-            "goroutines_first": after_warmup[0]["goroutines"], "goroutines_last": samples[-1]["goroutines"],
-            "quarantined": samples[-1]["quarantined"], "expired": samples[-1]["expired"],
+            "envd_rss_mb_first": after_warmup[0]["envd_rss_mb"],
+            "envd_rss_mb_last": samples[-1]["envd_rss_mb"],
+            "goroutines_first": after_warmup[0]["goroutines"],
+            "goroutines_last": samples[-1]["goroutines"],
+            "quarantined": samples[-1]["quarantined"],
+            "expired": samples[-1]["expired"],
         },
         "samples": samples,
     }

@@ -40,8 +40,10 @@ async def main() -> None:
         r = await gw.chat(role, [{"role": "user", "content": "只回复两个字：收到"}], max_tokens=50)
         billed = generation_cost(r.request_id)
         same = abs(billed - r.cost_usd) < 1e-9
-        print(f"{'✓' if same else '✗'} {role} {gw.cfg.roles[role].model}: Gateway 记录 ${r.cost_usd:.8f}，"
-              f"平台账单 ${billed:.8f}（{r.input_tokens} in / {r.output_tokens} out，{r.latency_s:.2f}s）")
+        print(
+            f"{'✓' if same else '✗'} {role} {gw.cfg.roles[role].model}: Gateway 记录 ${r.cost_usd:.8f}，"
+            f"平台账单 ${billed:.8f}（{r.input_tokens} in / {r.output_tokens} out，{r.latency_s:.2f}s）"
+        )
     print(f"本次合计 ${gw.budget.spent:.8f}")
 
 

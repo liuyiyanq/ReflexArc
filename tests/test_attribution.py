@@ -57,6 +57,17 @@ CANVAS = {"has_canvas": True}
         (
             episode([turn("dom", status="step_limit"), turn("vision", after={"m": True}), FINISH]),
             "exec",
+            "vision 误报完成：任务 checks 未通过",
+        ),
+        (
+            episode(
+                [
+                    turn("dom", status="step_limit"),
+                    turn("vision", after={"m": True}),
+                    turn("vision", subgoal="保存", status="step_limit", before={"m": True}, after={"m": True}),
+                ]
+            ),
+            "exec",
             "换执行器后完成",
         ),
         (episode([turn("vision", status="step_limit")]), "exec", "vision 没完成"),
@@ -65,8 +76,21 @@ CANVAS = {"has_canvas": True}
             "plan",
             "派给了 dom",
         ),
+        (episode([turn("dom", features=CANVAS, before={}, after={}), FINISH]), "plan", "派给了 dom"),
+        (episode([turn("dom", features=CANVAS), FINISH]), "plan", "派给了 dom"),
         (episode([turn("vision", after={"m": True}, subgoal=s) for s in ("a", "a", "a")]), "plan", "子目标重复"),
-        (episode([turn("vision", after={"m": True}), FINISH]), "plan", "就 finish"),
+        (episode([turn("vision", after={"m": True}), FINISH]), "exec", "误报完成：任务 checks 未通过"),
+        (
+            episode(
+                [
+                    turn("vision", status="claimed_done", after={"m": True}),
+                    turn("dom", status="gave_up", after={"m": True}),
+                    FINISH,
+                ]
+            ),
+            "plan",
+            "就 finish",
+        ),
         (
             episode([turn("vision", after={"m": True}), turn(action={"action": "abort", "reason": "找不到入口"})]),
             "plan",

@@ -1,7 +1,8 @@
 """失败归因（架构文档 9.2）：按规则表从上到下匹配，命中即停。
 
 env   环境异常：基础设施类 error_code（实例失效、上游不可用、超预算、envd 报错），不进训练
-exec  执行错误：执行器误报完成（自报完成但没有推进任何里程碑）、执行器没完成而同一子目标换执行器后成功、
+exec  执行错误：执行器误报完成（自报完成但没有推进任何里程碑，或自报完成后随即 finish 而任务未通过）、
+        执行器没完成而同一子目标换执行器后成功、
       执行器没完成且没有推进里程碑
 plan  规划错误：没达成全部 checks 就 finish、把 iframe / Canvas / Shadow DOM 页面派给快执行器、
       连续 3 回合子目标重复、主动 abort、回合用完
@@ -26,6 +27,11 @@ def has_milestones(t: PlannerTurn) -> bool:
     return bool(t.milestones_before or t.milestones_after)
 
 
+def misrouted(executor: str, f: dict) -> bool:
+    """把含 iframe / Canvas / Shadow DOM 的页面派给了快执行器。"""
+    return executor in FAST_EXECUTORS and bool(f.get("has_iframe") or f.get("has_canvas") or f.get("shadow_root_count"))
+
+
 def attribute(ep: Episode) -> Failure | None:
     if ep.success:
         return None
@@ -40,8 +46,20 @@ def attribute(ep: Episode) -> Failure | None:
             return Failure(category="env", reason=f"基础设施错误 {c.error_code}", turn_index=i)
 
     # 执行错误
+    last = turns[-1].action if turns else None
+    if calls and last and last.get("action") == "finish":
+        i, t, c = calls[-1]
+        # 最后一次执行器自报完成、Planner 随即 finish，而环境判定未完成：执行器误报完成（Verifier 最需要的负样本）
+        # 页面本来就不适合快执行器时，这是路由问题，交给后面的规划错误规则
+        if c.status == "claimed_done" and i == len(turns) - 2 and not misrouted(c.executor, t.features):
+            return Failure(category="exec", reason=f"{c.executor} 误报完成：任务 checks 未通过", turn_index=i)
     for i, t, c in calls:
-        if c.status == "claimed_done" and has_milestones(t) and not advanced(t):
+        if (
+            c.status == "claimed_done"
+            and has_milestones(t)
+            and not advanced(t)
+            and not misrouted(c.executor, t.features)
+        ):
             return Failure(
                 category="exec", reason=f"{c.executor} 误报完成：「{c.subgoal[:40]}」没有推进任何里程碑", turn_index=i
             )
@@ -58,8 +76,7 @@ def attribute(ep: Episode) -> Failure | None:
 
     # 规划错误
     for i, t, c in calls:
-        f = t.features
-        if c.executor in FAST_EXECUTORS and (f.get("has_iframe") or f.get("has_canvas") or f.get("shadow_root_count")):
+        if misrouted(c.executor, t.features):
             return Failure(
                 category="plan", reason=f"把含 iframe / Canvas / Shadow DOM 的页面派给了 {c.executor}", turn_index=i
             )
@@ -67,7 +84,6 @@ def attribute(ep: Episode) -> Failure | None:
     for k in range(len(subgoals) - 2):
         if subgoals[k] == subgoals[k + 1] == subgoals[k + 2]:
             return Failure(category="plan", reason="连续 3 回合子目标重复", turn_index=calls[k + 2][0])
-    last = turns[-1].action if turns else None
     if last and last.get("action") == "finish":
         return Failure(category="plan", reason="没达成全部 checks 就 finish", turn_index=len(turns) - 1)
     if last and last.get("action") == "abort":

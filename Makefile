@@ -3,7 +3,7 @@ GO_MODULE := github.com/liuyiyanq/ReflexArc
 # 生成代码不参与格式检查
 GO_SRC = $$(find . -name '*.go' -not -path './gen/*')
 
-.PHONY: check fmt lint test lint-go lint-py test-go test-py proto test-apps shop-e2e dev-up dev-down shop-image shop-template envd envd-run envd-smoke
+.PHONY: check fmt lint test lint-go lint-py test-go test-py proto test-apps shop-e2e dev-up dev-down shop-image shop-template envd envd-run envd-smoke tasks-check golden
 
 # 本地依赖跑在 colima 上；有 docker compose 插件就用插件，否则用独立的 docker-compose
 COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo docker-compose)
@@ -29,7 +29,7 @@ fmt:
 	uv run ruff check --fix .
 	uv run ruff format .
 
-lint: lint-go lint-py
+lint: lint-go lint-py tasks-check
 
 lint-go:
 	@cd $(GO_DIR) && out="$$(go tool goimports -local $(GO_MODULE) -l $(GO_SRC))"; \
@@ -81,3 +81,11 @@ envd-run: envd
 # 用 Python stub 跑一遍 Reset → Observe → Step → Verify → Release（envd 需已启动）
 envd-smoke:
 	uv run python scripts/envd_smoke.py
+
+# 校验任务定义；本地 MySQL 起着时再在模板上试跑每条 sql 判定
+tasks-check:
+	cd $(GO_DIR) && go run ./cmd/taskcheck $(if $(MYSQL_DSN),-mysql "$(MYSQL_DSN)") ../apps/shop-admin/tasks
+
+# 通过 envd 跑所有任务的标准答案脚本（envd 需已启动）
+golden:
+	uv run python scripts/run_golden.py

@@ -1,0 +1,135 @@
+# 订单类任务：发货、取消、备注。fixture 原有 20 个待发货订单、93 个已发货订单、60 条备注。
+- id: shop.order.ship_by_no_001
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 把订单 20260308-0001 标记为已发货。
+  start_url: /
+  max_turns: 8
+  tags: [order, modal]
+  milestones:
+    - id: open_order
+      check: {type: url_match, pattern: "^/orders/20260308-0001$"}
+  checks:
+    - {type: sql, query: "SELECT status FROM orders WHERE order_no = '20260308-0001'", expect: shipped}
+    - {type: sql, query: "SELECT COUNT(*) FROM orders WHERE status = 'paid'", expect: 19}
+
+- id: shop.order.ship_by_customer_002
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 客户“何超”有一个订单还没发货，请为这个订单发货。
+  start_url: /
+  max_turns: 10
+  tags: [order, search, modal]
+  milestones:
+    - id: search_customer
+      check: {type: url_match, pattern: "^/orders\\?.*q=%E4%BD%95%E8%B6%85"}
+    - id: open_order
+      check: {type: url_match, pattern: "^/orders/20260308-0008$"}
+  checks:
+    - {type: sql, query: "SELECT status FROM orders WHERE order_no = '20260308-0008'", expect: shipped}
+    - {type: sql, query: "SELECT COUNT(*) FROM orders WHERE status = 'paid'", expect: 19}
+
+- id: shop.order.ship_oldest_003
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 在所有待发货订单中，找到下单时间最早的那一个并为它发货。
+  start_url: /orders
+  max_turns: 12
+  tags: [order, filter, pagination, modal]
+  milestones:
+    - id: filter_paid
+      check: {type: url_match, pattern: "^/orders\\?.*status=paid"}
+    - id: open_order
+      check: {type: url_match, pattern: "^/orders/20260304-0001$"}
+  checks:
+    - {type: sql, query: "SELECT status FROM orders WHERE order_no = '20260304-0001'", expect: shipped}
+    - {type: sql, query: "SELECT COUNT(*) FROM orders WHERE status = 'paid'", expect: 19}
+
+- id: shop.order.cancel_004
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 客户吴强要求取消订单 20260310-0005，请取消这个订单。
+  start_url: /
+  max_turns: 8
+  tags: [order, modal]
+  milestones:
+    - id: open_order
+      check: {type: url_match, pattern: "^/orders/20260310-0005$"}
+  checks:
+    - {type: sql, query: "SELECT status FROM orders WHERE order_no = '20260310-0005'", expect: cancelled}
+    - {type: sql, query: "SELECT status, COUNT(*) FROM orders WHERE status IN ('paid', 'shipped') GROUP BY status ORDER BY status", expect: [[paid, 19], [shipped, 93]]}
+
+- id: shop.order.cancel_with_note_005
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 取消订单 20260309-0004，并在这个订单上添加备注“客户申请取消”。
+  start_url: /orders
+  max_turns: 10
+  tags: [order, modal, multi-step]
+  milestones:
+    - id: open_order
+      check: {type: url_match, pattern: "^/orders/20260309-0004$"}
+    - id: cancelled
+      check: {type: sql, query: "SELECT status FROM orders WHERE order_no = '20260309-0004'", expect: cancelled}
+  checks:
+    - {type: sql, query: "SELECT status FROM orders WHERE order_no = '20260309-0004'", expect: cancelled}
+    - {type: sql, query: "SELECT COUNT(*) FROM order_notes WHERE order_no = '20260309-0004' AND content = '客户申请取消'", expect: 1}
+    - {type: sql, query: "SELECT COUNT(*) FROM orders WHERE status = 'paid'", expect: 19}
+
+- id: shop.order.note_add_006
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 给订单 20260306-0009 添加一条备注：已补发赠品。
+  start_url: /
+  max_turns: 8
+  tags: [order, form]
+  milestones:
+    - id: open_order
+      check: {type: url_match, pattern: "^/orders/20260306-0009$"}
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM order_notes WHERE order_no = '20260306-0009' AND content = '已补发赠品'", expect: 1}
+    - {type: sql, query: "SELECT COUNT(*) FROM order_notes", expect: 61}
+
+- id: shop.order.note_delete_007
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 订单 20260307-0004 上有一条“客户来电催单”的备注已经处理完了，请把它删除。
+  start_url: /
+  max_turns: 8
+  tags: [order, modal]
+  milestones:
+    - id: open_order
+      check: {type: url_match, pattern: "^/orders/20260307-0004$"}
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM order_notes WHERE order_no = '20260307-0004'", expect: 0}
+    - {type: sql, query: "SELECT COUNT(*) FROM order_notes", expect: 59}
+
+- id: shop.order.ship_and_note_008
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 给订单 20260311-0007 发货，并添加备注“顺丰单号 SF1234567890”。
+  start_url: /orders
+  max_turns: 10
+  tags: [order, modal, form, multi-step]
+  milestones:
+    - id: open_order
+      check: {type: url_match, pattern: "^/orders/20260311-0007$"}
+    - id: shipped
+      check: {type: sql, query: "SELECT status FROM orders WHERE order_no = '20260311-0007'", expect: shipped}
+  checks:
+    - {type: sql, query: "SELECT status FROM orders WHERE order_no = '20260311-0007'", expect: shipped}
+    - {type: sql, query: "SELECT COUNT(*) FROM order_notes WHERE order_no = '20260311-0007' AND content = '顺丰单号 SF1234567890'", expect: 1}
+
+- id: shop.order.ship_two_009
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 客户林军和孙涛各有一个待发货订单，请把这两个订单都发货。
+  start_url: /orders
+  max_turns: 14
+  tags: [order, search, modal, multi-step]
+  milestones:
+    - id: first_shipped
+      check: {type: sql, query: "SELECT COUNT(*) > 0 FROM orders WHERE order_no IN ('20260310-0001', '20260310-0002') AND status = 'shipped'", expect: 1}
+  checks:
+    - {type: sql, query: "SELECT order_no, status FROM orders WHERE order_no IN ('20260310-0001', '20260310-0002') ORDER BY order_no", expect: [[20260310-0001, shipped], [20260310-0002, shipped]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM orders WHERE status = 'paid'", expect: 18}

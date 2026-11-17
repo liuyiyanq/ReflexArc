@@ -14,7 +14,7 @@ from reflexarc.env.v1 import env_pb2 as pb
 from reflexarc.env.v1 import env_pb2_grpc
 
 ADDR = "127.0.0.1:50051"
-TASK = "shop.smoke.ship_001"
+TASK = "shop.order.ship_oldest_003"
 ORDER = "20260304-0001"
 
 
@@ -42,12 +42,12 @@ def main() -> None:
     check(obs.screenshot_width == 768 and obs.screenshot[:4] == b"\x89PNG", "截图 768 宽 PNG")
     check(obs.features.interactive_count > 0, f"可交互元素 {obs.features.interactive_count} 个")
     check('heading "订单管理"' in obs.ax_tree, "无障碍树里有页面标题")
-    check(milestones(obs) == {"open_order": False}, "里程碑尚未达成")
+    check(not milestones(obs)["open_order"], "里程碑尚未达成")
     check(not stub.Verify(pb.VerifyRequest(env_id=env.env_id), timeout=30).success, "初始状态 Verify 失败")
 
     stub.Step(pb.StepRequest(env_id=env.env_id, action=pb.Action(goto=pb.Goto(url=f"/orders/{ORDER}"))), timeout=30)
     obs = stub.Observe(pb.ObserveRequest(env_id=env.env_id), timeout=30)
-    check(milestones(obs) == {"open_order": True}, "Step goto 后里程碑 open_order 达成")
+    check(milestones(obs)["open_order"], "Step goto 后里程碑 open_order 达成")
 
     with sync_playwright() as p:
         browser = p.chromium.connect_over_cdp(env.cdp_url)

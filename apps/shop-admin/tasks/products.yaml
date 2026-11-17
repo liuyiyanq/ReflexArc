@@ -1,0 +1,110 @@
+# 商品类任务：新建、编辑、上下架、删除。fixture 原有 52 个商品，其中 6 个下架，库存合计 2836。
+- id: shop.product.create_018
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 新建一个商品：SKU 为 MUG-WHITE，名称“白色马克杯”，分类“杯具”，价格 26.90 元，库存 50，上架销售。
+  start_url: /
+  max_turns: 12
+  tags: [product, form]
+  milestones:
+    - id: open_form
+      check: {type: url_match, pattern: "^/products/new"}
+  checks:
+    - {type: sql, query: "SELECT sku, name, category, price, stock, status FROM products WHERE sku = 'MUG-WHITE'", expect: [[MUG-WHITE, 白色马克杯, 杯具, 26.90, 50, "on"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM products", expect: 53}
+
+- id: shop.product.create_offline_019
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 新建商品“粉色毛巾”（SKU TOWEL-PINK，分类家纺，价格 23.50 元，库存 0），先设为下架状态。
+  start_url: /products
+  max_turns: 12
+  tags: [product, form, radio]
+  milestones:
+    - id: open_form
+      check: {type: url_match, pattern: "^/products/new"}
+  checks:
+    - {type: sql, query: "SELECT sku, name, category, price, stock, status FROM products WHERE sku = 'TOWEL-PINK'", expect: [[TOWEL-PINK, 粉色毛巾, 家纺, 23.50, 0, "off"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM products", expect: 53}
+
+- id: shop.product.price_020
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 把“灰色保温杯”的价格改为 89 元。
+  start_url: /
+  max_turns: 10
+  tags: [product, form, distractor]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/products/THERMO-GRAY/edit"}
+  checks:
+    - {type: sql, query: "SELECT sku, price, stock, status FROM products WHERE sku LIKE 'THERMO-%' ORDER BY sku", expect: [[THERMO-BLACK, 86.90, 8, "on"], [THERMO-GRAY, 89, 30, "on"], [THERMO-RED, 94.90, 15, "on"], [THERMO-WHITE, 92.90, 8, "off"]]}
+
+- id: shop.product.stock_021
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 绿色汤锅到货了 40 件，请把它的库存改为 40。
+  start_url: /products
+  max_turns: 10
+  tags: [product, form]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/products/POT-GREEN/edit"}
+  checks:
+    - {type: sql, query: "SELECT stock, price, status FROM products WHERE sku = 'POT-GREEN'", expect: [[40, 128.90, "on"]]}
+    - {type: sql, query: "SELECT SUM(stock) FROM products", expect: 2876}
+
+- id: shop.product.offline_zero_stock_022
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 有些商品已经没有库存却还在上架销售，请把这些商品全部下架。
+  start_url: /products
+  max_turns: 16
+  tags: [product, form, reasoning, multi-step, pagination]
+  milestones:
+    - id: first_offline
+      check: {type: sql, query: "SELECT COUNT(*) < 2 FROM products WHERE stock = 0 AND status = 'on'", expect: 1}
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM products WHERE stock = 0 AND status = 'on'", expect: 0}
+    - {type: sql, query: "SELECT COUNT(*) FROM products WHERE status = 'off'", expect: 8}
+
+- id: shop.product.online_023
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 把“蓝色陶瓷碗”重新上架。
+  start_url: /
+  max_turns: 10
+  tags: [product, form, radio]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/products/BOWL-BLUE/edit"}
+  checks:
+    - {type: sql, query: "SELECT status, price, stock FROM products WHERE sku = 'BOWL-BLUE'", expect: [["on", 21.90, 200]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM products WHERE status = 'off'", expect: 5}
+
+- id: shop.product.delete_024
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 粉色收纳盒已经停产，请把这个商品删除。
+  start_url: /
+  max_turns: 10
+  tags: [product, modal, distractor]
+  milestones:
+    - id: open_products
+      check: {type: url_match, pattern: "^/products"}
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM products WHERE sku = 'BOX-PINK'", expect: 0}
+    - {type: sql, query: "SELECT COUNT(*) FROM products", expect: 51}
+
+- id: shop.product.rename_025
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 把 SKU 为 GLASS-PINK 的商品改名为“粉色玻璃水杯”，同时把价格改为 13.90 元。
+  start_url: /products
+  max_turns: 10
+  tags: [product, form, search]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/products/GLASS-PINK/edit"}
+  checks:
+    - {type: sql, query: "SELECT name, price, stock, status FROM products WHERE sku = 'GLASS-PINK'", expect: [[粉色玻璃水杯, 13.90, 15, "on"]]}

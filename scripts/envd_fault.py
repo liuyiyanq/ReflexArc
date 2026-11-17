@@ -19,7 +19,7 @@ from reflexarc.env.v1 import env_pb2_grpc
 
 ADDR = "127.0.0.1:50051"
 METRICS = "http://127.0.0.1:9464/metrics"
-TASK = "shop.smoke.ship_001"
+TASK = "shop.order.ship_oldest_003"
 
 
 def check(cond: bool, msg: str) -> None:

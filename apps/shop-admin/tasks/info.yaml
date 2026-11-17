@@ -1,0 +1,38 @@
+# 信息检索类任务：用 answer 判定 Planner finish 时给出的答案，同时确认没有改动数据。
+- id: shop.info.address_028
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 订单 20260306-0002 的收货地址在哪个城市？
+  start_url: /
+  max_turns: 8
+  tags: [info, search]
+  milestones:
+    - id: open_order
+      check: {type: url_match, pattern: "^/orders/20260306-0002$"}
+  checks:
+    - {type: answer, expect: 广州}
+    - {type: sql, query: "SELECT status FROM orders WHERE order_no = '20260306-0002'", expect: shipped}
+
+- id: shop.info.pending_refunds_029
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 现在有多少笔退款在等待审核？
+  start_url: /
+  max_turns: 6
+  tags: [info]
+  checks:
+    - {type: answer, expect: 2, mode: number}
+    - {type: sql, query: "SELECT COUNT(*) FROM refunds WHERE status = 'pending'", expect: 2}
+
+- id: shop.info.stock_030
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: “灰色马克杯”现在还有多少件库存？
+  start_url: /
+  max_turns: 8
+  tags: [info, search, distractor]
+  milestones:
+    - id: open_products
+      check: {type: url_match, pattern: "^/products"}
+  checks:
+    - {type: answer, expect: 8, mode: number}

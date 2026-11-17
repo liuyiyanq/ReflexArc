@@ -21,12 +21,16 @@ ROOT = Path(__file__).resolve().parents[1]
 ADDR = "127.0.0.1:50051"
 
 
-def load_golden(app: str) -> dict:
-    path = ROOT / "apps" / app / "tasks" / "golden.py"
-    spec = importlib.util.spec_from_file_location(f"golden_{app.replace('-', '_')}", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.GOLDEN
+def load_golden() -> dict:
+    """合并所有应用（apps/*/tasks/golden.py）的标准答案脚本。"""
+    out: dict = {}
+    for path in sorted(ROOT.glob("apps/*/tasks/golden.py")):
+        app = path.parent.parent.name.replace("-", "_")
+        spec = importlib.util.spec_from_file_location(f"golden_{app}", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        out.update(module.GOLDEN)
+    return out
 
 
 def failed_checks(v: pb.VerifyResponse) -> str:
@@ -57,7 +61,7 @@ def run_task(stub, pw, task_id: str, fn) -> tuple[bool, str]:
 
 def main() -> None:
     prefixes = sys.argv[1:]
-    golden = load_golden("shop-admin")
+    golden = load_golden()
     ids = sorted(i for i in golden if not prefixes or any(i.startswith(p) for p in prefixes))
     stub = env_pb2_grpc.EnvServiceStub(grpc.insecure_channel(ADDR))
     passed = 0

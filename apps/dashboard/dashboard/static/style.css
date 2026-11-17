@@ -1,0 +1,30 @@
+* { box-sizing: border-box; }
+body { margin: 0; display: flex; min-height: 100vh; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #1f2329; background: #f5f6f7; }
+.sidebar { width: 170px; background: #13233a; padding: 16px 0; flex-shrink: 0; }
+.sidebar .brand { color: #fff; font-size: 16px; font-weight: 600; padding: 0 20px 16px; }
+.sidebar a { display: block; color: #b8c2d0; padding: 10px 20px; text-decoration: none; }
+.sidebar a.active, .sidebar a:hover { color: #fff; background: #22395a; }
+main { flex: 1; padding: 20px 28px; }
+h1 { font-size: 20px; margin: 0 0 12px; }
+h2 { font-size: 16px; margin: 20px 0 8px; }
+.hint { color: #646a73; margin: 6px 0 10px; }
+canvas { background: #fff; display: block; }
+.cards { display: flex; gap: 16px; margin-bottom: 8px; }
+.card { background: #fff; padding: 12px 20px; min-width: 220px; }
+.card .label { color: #646a73; }
+.card .num { font-size: 22px; font-weight: 600; }
+.toast { background: #e8f7ec; border: 1px solid #b7e4c4; color: #1e7a3c; padding: 8px 12px; border-radius: 4px; margin-bottom: 10px; }
+.notes { background: #fff; list-style: none; margin: 0; padding: 8px 16px; max-width: 1000px; }
+.notes li { display: flex; gap: 12px; align-items: center; padding: 3px 0; }
+.notes form { margin: 0; }
+.empty { color: #8f959e; }
+.error { color: #f54a45; }
+.link { background: none; border: none; color: #1664ff; cursor: pointer; padding: 0; font: inherit; }
+.link.danger { color: #f54a45; }
+.btn { padding: 5px 14px; border: 1px solid #d0d3d6; border-radius: 4px; background: #fff; cursor: pointer; font: inherit; }
+.btn-primary { background: #1664ff; border-color: #1664ff; color: #fff; }
+.modal-mask { position: fixed; inset: 0; background: rgba(0, 0, 0, .4); display: flex; align-items: center; justify-content: center; }
+.modal-mask[hidden] { display: none; }
+.modal { background: #fff; padding: 20px 24px; border-radius: 6px; min-width: 360px; display: flex; flex-direction: column; gap: 6px; }
+.modal input { padding: 5px 8px; border: 1px solid #d0d3d6; border-radius: 4px; font: inherit; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px; }

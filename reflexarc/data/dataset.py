@@ -68,7 +68,9 @@ def load(version: str, root: Path = DEFAULT_ROOT) -> list[Episode]:
     con = connect(Path(m.source))
     con.execute("CREATE TEMP TABLE wanted(id VARCHAR)")
     con.executemany("INSERT INTO wanted VALUES (?)", [(i,) for i in ids])
-    rows = con.sql("SELECT e.episode_id, e.raw FROM episodes e JOIN wanted w ON e.episode_id = w.id ORDER BY 1").fetchall()
+    rows = con.sql(
+        "SELECT e.episode_id, e.raw FROM episodes e JOIN wanted w ON e.episode_id = w.id ORDER BY 1"
+    ).fetchall()
     got = {eid: raw for eid, raw in rows}
     missing = [i for i in ids if i not in got]
     if missing:

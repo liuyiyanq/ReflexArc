@@ -98,6 +98,10 @@ func Launch(ctx context.Context, cfg LaunchConfig, appHost string) (*Browser, er
 		_ = b.Close()
 		return nil, err
 	}
+	if err := fitViewport(ctx, b.CDPURL, cfg.Width, cfg.Height); err != nil {
+		_ = b.Close()
+		return nil, err
+	}
 	return b, nil
 }
 
@@ -152,7 +156,8 @@ func chromeArgs(cfg LaunchConfig, dataDir, proxyAddr string) []string {
 		"--force-device-scale-factor=1",
 	}
 	if cfg.Headless {
-		args = append(args, "--headless=new")
+		// headless 的虚拟屏幕默认只有 800 高，窗口会被压扁；给足屏幕再按内容区定尺寸
+		args = append(args, "--headless=new", "--screen-info={1920x1200}")
 	}
 	return append(args, "about:blank")
 }

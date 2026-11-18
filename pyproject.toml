@@ -4,10 +4,17 @@ version = "0.0.0"
 description = "快慢双系统 Web Agent：Planner 学习任务拆解与执行器调度"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "grpcio>=1.85.1",
+    "protobuf>=7.36.2",
+]
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.8"]
+dev = [
+    "grpcio-tools>=1.85.1",
+    "pytest>=8",
+    "ruff>=0.8",
+]
 
 [build-system]
 requires = ["uv_build>=0.8,<0.13"]
@@ -19,7 +26,7 @@ module-root = ""
 [tool.ruff]
 line-length = 120
 target-version = "py312"
-extend-exclude = ["experiments"]
+extend-exclude = ["experiments", "reflexarc/env/v1/env_pb2*"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]

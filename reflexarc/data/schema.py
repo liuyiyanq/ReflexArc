@@ -55,6 +55,8 @@ class PlannerTurn(BaseModel):
     observation_ref: str
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    # Planner 本回合的 API 花费（teacher 模式）；自部署 Planner 为 0
+    cost_usd: float = 0.0
     # 解析后的动作；解析失败时为 None，原始文本放在 raw_action
     action: dict[str, Any] | None = None
     raw_action: str | None = None

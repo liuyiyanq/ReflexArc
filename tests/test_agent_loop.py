@@ -1,0 +1,172 @@
+import asyncio
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import pytest
+
+from reflexarc.data.schema import Cost
+from reflexarc.data.tasks import TaskSpec, load_tasks
+from reflexarc.data.writer import TrajectoryWriter, read_episodes
+from reflexarc.env.v1 import env_pb2 as pb
+from reflexarc.executors.base import ExecResult, ExecutorCard
+from reflexarc.executors.gateway import Gateway, GatewayConfig
+from reflexarc.rollout.loop import AgentLoop, LoopConfig, episode_cost
+from reflexarc.rollout.policy import Decision, RuleRouter
+from reflexarc.rollout.runner import run_batch
+
+TASK = TaskSpec(
+    id="shop.order.ship_by_no_001", app="shop-admin", fixture="tpl_shop_v1", instruction="发货", max_turns=4
+)
+
+
+class FakeEnv:
+    def __init__(self, features: pb.PageFeatures, success: bool) -> None:
+        self.features = features
+        self.success = success
+        self.answers: list[str] = []
+
+    async def observe(self):
+        return pb.Observation(
+            url="http://app/", screenshot=b"\x89PNG-" + str(id(self)).encode(), features=self.features
+        )
+
+    async def verify(self, answer=""):
+        self.answers.append(answer)
+        return pb.VerifyResponse(
+            success=self.success, checks=[pb.CheckResult(index=0, type="sql", passed=self.success)]
+        )
+
+
+class FakeClient:
+    def __init__(self, features=None, success=True, fail_reset=False) -> None:
+        self.features = features or pb.PageFeatures()
+        self.success = success
+        self.fail_reset = fail_reset
+        self.active = 0
+        self.max_active = 0
+        self.released = 0
+
+    @asynccontextmanager
+    async def env(self, task_id, seed):
+        if self.fail_reset:
+            raise RuntimeError("no instance")
+        self.active += 1
+        self.max_active = max(self.max_active, self.active)
+        try:
+            yield FakeEnv(self.features, self.success)
+        finally:
+            self.active -= 1
+            self.released += 1
+
+
+class FakeExecutor:
+    def __init__(self, name: str, results: list[ExecResult]) -> None:
+        self.name = name
+        self.card = ExecutorCard(name=name, description=name)
+        self.results = results
+        self.calls: list[str] = []
+
+    async def run(self, req, env):
+        self.calls.append(req.subgoal)
+        await asyncio.sleep(0.01)
+        return self.results.pop(0) if self.results else ExecResult(status="claimed_done", message="完成")
+
+
+def make_loop(tmp_path: Path, client, dom_results, vision_results, policy=None):
+    gw = Gateway(GatewayConfig(platforms={}, roles={}))
+    executors = {"dom": FakeExecutor("dom", dom_results), "vision": FakeExecutor("vision", vision_results)}
+    loop = AgentLoop(
+        client,
+        policy or RuleRouter("rule"),
+        executors,
+        gw,
+        TrajectoryWriter(tmp_path),
+        cfg=LoopConfig(code_commit="test"),
+    )
+    return loop, executors
+
+
+def done(msg="完成", usd=0.001):
+    return ExecResult(status="claimed_done", message=msg, cost=Cost(api_usd=usd, input_tokens=100))
+
+
+@pytest.mark.parametrize(
+    "features, dom_results, vision_results, want_calls, want_failure",
+    [
+        (pb.PageFeatures(), [done()], [], ["dom"], None),
+        (pb.PageFeatures(has_canvas=True), [], [done()], ["vision"], None),
+        (pb.PageFeatures(), [ExecResult(status="step_limit")], [done()], ["dom", "vision"], None),
+        (
+            pb.PageFeatures(),
+            [ExecResult(status="gave_up")],
+            [ExecResult(status="step_limit")],
+            ["dom", "vision"],
+            "plan",
+        ),
+        (pb.PageFeatures(), [ExecResult(status="error", error_code="env_lost")], [], ["dom"], "env"),
+    ],
+)
+def test_rule_router_episode(tmp_path, features, dom_results, vision_results, want_calls, want_failure) -> None:
+    # 假环境的判定结果与场景一致：执行器没完成时 Verify 也不会成功
+    client = FakeClient(features=features, success=want_failure is None)
+    loop, executors = make_loop(tmp_path, client, dom_results, vision_results)
+    ep = asyncio.run(loop.run(TASK, seed=3))
+    calls = [t.exec_call.executor for t in ep.turns if t.exec_call]
+    assert calls == want_calls
+    assert ep.success == (want_failure is None)
+    assert (ep.failure.category if ep.failure else None) == want_failure
+    assert client.released == 1
+    assert list(read_episodes(tmp_path)) == [ep], "轨迹完整写入"
+    assert all(t.observation_ref for t in ep.turns)
+
+
+def test_invalid_output_recorded(tmp_path) -> None:
+    class Flaky:
+        name = "flaky"
+
+        def __init__(self) -> None:
+            self.outputs = [
+                "先看看页面",
+                '{"action":"dispatch","executor":"dom","subgoal":"发货"}',
+                '{"action":"finish"}',
+            ]
+
+        async def decide(self, ctx, obs, last):
+            return Decision(self.outputs.pop(0), prompt_tokens=1000, completion_tokens=20, cost_usd=0.002)
+
+    loop, _ = make_loop(tmp_path, FakeClient(), [done(usd=0.001)], [], policy=Flaky())
+    ep = asyncio.run(loop.run(TASK, seed=1))
+    assert ep.success
+    assert ep.turns[0].raw_action == "先看看页面" and ep.turns[0].action is None
+    assert ep.turns[1].action["executor"] == "dom"
+    assert ep.turns[2].action == {"action": "finish", "answer": ""}
+    assert episode_cost(ep).api_usd == pytest.approx(0.007)
+
+
+def test_env_failure_is_recorded(tmp_path) -> None:
+    loop, _ = make_loop(tmp_path, FakeClient(fail_reset=True), [], [])
+    ep = asyncio.run(loop.run(TASK, seed=1))
+    assert not ep.success and ep.failure.category == "env"
+    assert len(list(read_episodes(tmp_path))) == 1
+
+
+def test_run_batch_concurrency(tmp_path) -> None:
+    client = FakeClient()
+    loop, _ = make_loop(tmp_path, client, [], [])
+    tasks = list(load_tasks().values())
+    assert len(tasks) == 30
+    eps = asyncio.run(run_batch(loop, [(t, 0) for t in tasks], concurrency=8))
+    assert len(eps) == 30
+    assert client.max_active == 8
+    assert client.released == 30 and client.active == 0
+    assert {e.task_id for e in read_episodes(tmp_path)} == {t.id for t in tasks}
+
+
+@pytest.mark.parametrize(
+    "mode, features, want", [("fast", pb.PageFeatures(has_iframe=True), "dom"), ("vision", pb.PageFeatures(), "vision")]
+)
+def test_baseline_modes(tmp_path, mode, features, want) -> None:
+    loop, _ = make_loop(tmp_path, FakeClient(features=features), [], [], policy=RuleRouter(mode))
+    ep = asyncio.run(loop.run(TASK, seed=1))
+    assert ep.turns[0].exec_call.executor == want
+    assert ep.model_ckpt == {"fast": "all-fast", "vision": "all-vision"}[mode]

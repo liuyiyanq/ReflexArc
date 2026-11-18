@@ -12,7 +12,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from reflexarc.data.tasks import load_tasks
-from reflexarc.data.writer import TrajectoryWriter, read_episodes
+from reflexarc.data.writer import EPISODES_FILE, TrajectoryWriter, read_episodes
 from reflexarc.eval.benchmark import render_markdown, summarize
 from reflexarc.executors.dom import DomExecutor
 from reflexarc.executors.gateway import Gateway, GatewayConfig
@@ -40,6 +40,7 @@ async def main() -> None:
     ap.add_argument("--fast", default="dom", choices=["dom", "jev"], help="规则策略里的快执行器")
     ap.add_argument("--metrics-port", type=int, default=9465, help="Prometheus 指标端口，0 表示不开")
     ap.add_argument("--report-only", action="store_true", help="不重新运行，只根据已有轨迹生成报告")
+    ap.add_argument("--resume", action="store_true", help="跳过输出目录里已有轨迹的任务 × seed，接着跑剩下的")
     args = ap.parse_args()
 
     setup_logging()
@@ -62,7 +63,12 @@ async def main() -> None:
                 loop = AgentLoop(
                     client, policy, executors, gw, TrajectoryWriter(out / cfg), cfg=LoopConfig(split="bench")
                 )
-                eps = await run_batch(loop, jobs, args.concurrency)
+                todo = jobs
+                if args.resume and (out / cfg / EPISODES_FILE).exists():
+                    done = {(e.task_id, e.seed) for e in read_episodes(out / cfg)}
+                    todo = [(t, s) for t, s in jobs if (t.id, s) not in done]
+                    print(f"{CONFIG_NAMES[cfg]}：已有 {len(jobs) - len(todo)} 条，续跑 {len(todo)} 条", flush=True)
+                eps = await run_batch(loop, todo, args.concurrency)
                 ok = sum(e.success for e in eps)
                 print(f"{CONFIG_NAMES[cfg]}：{ok}/{len(eps)}，累计花费 ${gw.budget.spent:.4f}", flush=True)
 

@@ -15,7 +15,7 @@ from typesafe_sdk import Choice
 from reflexarc.data.schema import Cost, PrimitiveStep
 from reflexarc.executors.base import ExecRequest, ExecResult, ExecutorCard, add_cost
 from reflexarc.executors.gateway import Gateway
-from reflexarc.executors.page import SNAPSHOT_JS, act
+from reflexarc.executors.page import SNAPSHOT_JS, act, evaluate_settled
 from reflexarc.rollout.env_client import EnvHandle
 
 # 单次请求里控件选项的上限：64k 上下文足够，控件太多时只保留前面的
@@ -58,7 +58,7 @@ class JevExecutor:
         steps: list[PrimitiveStep] = []
         cost = Cost()
         for _ in range(req.max_steps):
-            snap = await page.evaluate(SNAPSHOT_JS)
+            snap = await evaluate_settled(page, SNAPSHOT_JS)
             controls = {str(e["i"]): e for e in snap["elements"][:MAX_CONTROLS]}
             options = candidate_actions(controls)
             start = time.monotonic()
@@ -127,7 +127,8 @@ class JevExecutor:
 
 async def page_effect(page: Page, before: dict[str, Any]) -> str:
     """动作的效果：页面有没有变化。重复点一个没有效果的控件是 Jev 最常见的卡住方式。"""
-    after = await page.evaluate("[location.pathname + location.search, document.body.innerText.slice(0, 2500)]")
+    js = "[location.pathname + location.search, document.body.innerText.slice(0, 2500)]"
+    after = await evaluate_settled(page, js)
     if after[0] != before["url"]:
         return f"成功，页面跳转到 {after[0]}"
     if after[1] != before["text"]:

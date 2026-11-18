@@ -46,6 +46,18 @@ SNAPSHOT_JS = r"""
 """.replace("__TEXT_CHARS__", str(PAGE_TEXT_CHARS))
 
 
+async def evaluate_settled(page: Page, js: str, attempts: int = 3) -> Any:
+    """执行页面脚本；点击触发的跳转还没结束时脚本会因执行上下文被销毁而失败，等新页面加载完再试。"""
+    for i in range(attempts):
+        try:
+            return await page.evaluate(js)
+        except PlaywrightError as e:
+            if "context was destroyed" not in str(e) or i == attempts - 1:
+                raise
+            await page.wait_for_load_state("domcontentloaded")
+            await page.wait_for_timeout(SETTLE_MS)
+
+
 async def act(page: Page, a: dict[str, Any]) -> str | None:
     """执行一个动作，返回错误描述；成功返回 None。"""
     loc = page.locator(f'[data-ai-idx="{a.get("index")}"]')

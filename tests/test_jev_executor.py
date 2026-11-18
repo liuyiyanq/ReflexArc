@@ -2,11 +2,13 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
+from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import async_playwright
 
 from reflexarc.executors.base import ExecRequest
 from reflexarc.executors.gateway import ChatResult
 from reflexarc.executors.jev import JevExecutor, candidate_actions, describe
+from reflexarc.executors.page import evaluate_settled
 from tests.test_dom_executor import PAGE
 
 
@@ -104,3 +106,41 @@ def test_candidate_actions() -> None:
         "type:6",
         "done",
     ]
+
+
+class NavigatingPage:
+    """前 fails 次 evaluate 抛出指定错误，模拟点击后页面还在跳转。"""
+
+    def __init__(self, fails: int, msg: str) -> None:
+        self.fails, self.msg, self.calls, self.waits = fails, msg, 0, 0
+
+    async def evaluate(self, js):
+        self.calls += 1
+        if self.calls <= self.fails:
+            raise PlaywrightError(self.msg)
+        return "ok"
+
+    async def wait_for_load_state(self, state):
+        self.waits += 1
+
+    async def wait_for_timeout(self, ms):
+        pass
+
+
+@pytest.mark.parametrize(
+    "fails, msg, want_calls, want_err",
+    [
+        (0, "", 1, False),
+        (2, "Execution context was destroyed, most likely because of a navigation", 3, False),
+        (3, "Execution context was destroyed, most likely because of a navigation", 3, True),
+        (1, "Target page, context or browser has been closed", 1, True),
+    ],
+)
+def test_evaluate_settled(fails, msg, want_calls, want_err) -> None:
+    page = NavigatingPage(fails, msg)
+    if want_err:
+        with pytest.raises(PlaywrightError):
+            asyncio.run(evaluate_settled(page, "1"))
+    else:
+        assert asyncio.run(evaluate_settled(page, "1")) == "ok"
+    assert page.calls == want_calls

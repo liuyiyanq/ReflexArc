@@ -33,8 +33,11 @@ var (
 
 // Slot 是池里的一个实例；Data 由 Backend 自己定义和使用.
 type Slot struct {
-	ID   int
-	Data any
+	// ID 在池内单调递增，用于租约和容器命名
+	ID int
+	// Index 是 1..MaxSize 的槽位号，实例销毁后复用；按槽位分配的资源（如 Redis db）用它，不会随剔除次数增长越界
+	Index int
+	Data  any
 }
 
 // Backend 负责实例背后的真实资源（App 容器、数据库、浏览器）；池只管状态和租约.
@@ -124,6 +127,9 @@ type Pool struct {
 	quarantined int64
 	recycled    int64
 	expired     int64
+
+	// createFailures 是连续创建失败的次数，决定下次补位前的退避时长
+	createFailures int
 }
 
 // New 创建池并启动补位和过期回收协程.
@@ -381,7 +387,7 @@ func (p *Pool) quarantine(st *slotState, cause error) {
 
 func (p *Pool) createLocked() {
 	p.nextID++
-	st := &slotState{slot: &Slot{ID: p.nextID}, state: StateWarming, since: time.Now()}
+	st := &slotState{slot: &Slot{ID: p.nextID, Index: p.freeIndexLocked()}, state: StateWarming, since: time.Now()}
 	p.slots[st.slot.ID] = st
 	p.notifyLocked()
 	p.eg.Go(func() error {
@@ -389,16 +395,21 @@ func (p *Pool) createLocked() {
 		err := p.backend.Create(ctx, st.slot)
 		cancel()
 		if err != nil {
-			slog.Warn("create slot failed", "pool", p.cfg.Name, "slot", st.slot.ID, "err", err)
-			p.quarantine(st, err)
-			// 创建失败稍后再补，避免后端故障时空转
+			p.mu.Lock()
+			p.createFailures++
+			wait := createBackoff(p.createFailures)
+			p.mu.Unlock()
+			slog.Warn("create slot failed", "pool", p.cfg.Name, "slot", st.slot.ID, "retry_in", wait, "err", err)
+			// 退避期间失败的实例仍占着名额，补位协程不会立刻新建，后端故障或配置错误时不会空转刷日志
 			select {
-			case <-time.After(time.Second):
+			case <-time.After(wait):
 			case <-p.ctx.Done():
 			}
+			p.quarantine(st, err)
 			return nil
 		}
 		p.mu.Lock()
+		p.createFailures = 0
 		st.state = StateIdle
 		st.since = time.Now()
 		if !p.closed {
@@ -408,6 +419,28 @@ func (p *Pool) createLocked() {
 		p.mu.Unlock()
 		return nil
 	})
+}
+
+// freeIndexLocked 返回最小的未占用槽位号.
+func (p *Pool) freeIndexLocked() int {
+	used := make(map[int]bool, len(p.slots))
+	for _, st := range p.slots {
+		used[st.slot.Index] = true
+	}
+	i := 1
+	for used[i] {
+		i++
+	}
+	return i
+}
+
+// createBackoff 是第 n 次连续创建失败后的等待时长：从 1s 起翻倍，最多 30s.
+func createBackoff(n int) time.Duration {
+	const maxBackoff = 30 * time.Second
+	if n > 6 {
+		return maxBackoff
+	}
+	return min(time.Second<<(n-1), maxBackoff)
 }
 
 // replenishLoop 保证空闲加预热中的实例不少于 MinIdle，总数不超过 MaxSize.

@@ -65,4 +65,4 @@ pools:
     redis_url: redis://redis:6379/%d
     min_idle: 0
     max_size: 8
-    redis_db_base: 56
+    redis_db_base: 30

@@ -35,7 +35,7 @@ type Config struct {
 	Launch sandbox.LaunchConfig
 	// Now 是 fixture 的冻结时间，回收时用它和 seed 0 做默认重置
 	Now time.Time
-	// RedisDBBase 是本池 Redis db 编号的起点，不同池不能重叠
+	// RedisDBBase 是本池 Redis db 编号的起点，本池占用 RedisDBBase+1..RedisDBBase+MaxSize，不同池不能重叠
 	RedisDBBase int
 }
 
@@ -58,7 +58,7 @@ func NewBackend(cfg Config, resetter *reset.Resetter, docker Docker) (*Backend, 
 
 // Create 建实例库、起 App 容器、重置状态、拉起浏览器并做就绪检查.
 func (b *Backend) Create(ctx context.Context, s *pool.Slot) error {
-	redisDB := b.cfg.RedisDBBase + s.ID
+	redisDB := b.cfg.RedisDBBase + s.Index
 	if redisDB > MaxRedisDB {
 		return errors.Errorf("redis db %d exceeds limit %d", redisDB, MaxRedisDB)
 	}

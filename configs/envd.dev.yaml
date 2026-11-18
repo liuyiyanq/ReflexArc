@@ -22,3 +22,14 @@ pools:
     min_idle: 1
     max_size: 4
     redis_db_base: 0
+  - name: dash
+    fixture: tpl_dash_v1
+    tasks_dir: apps/dashboard/tasks
+    now: "2026-03-31T18:00:00"
+    image: reflexarc/dashboard:dev
+    network: reflexarc-dev_default
+    database_url: mysql+pymysql://root:reflexarc@mysql:3306/%s
+    redis_url: redis://redis:6379/%d
+    min_idle: 1
+    max_size: 4
+    redis_db_base: 20

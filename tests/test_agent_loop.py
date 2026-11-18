@@ -153,7 +153,7 @@ def test_env_failure_is_recorded(tmp_path) -> None:
 def test_run_batch_concurrency(tmp_path) -> None:
     client = FakeClient()
     loop, _ = make_loop(tmp_path, client, [], [])
-    tasks = list(load_tasks().values())
+    tasks = [t for t in load_tasks().values() if t.app == "shop-admin"]
     assert len(tasks) == 30
     eps = asyncio.run(run_batch(loop, [(t, 0) for t in tasks], concurrency=8))
     assert len(eps) == 30

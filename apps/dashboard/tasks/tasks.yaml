@@ -1,0 +1,251 @@
+# 数据看板任务：图表数值和关键操作都只在 Canvas 上，DOM 类执行器看不到。fixture 时间基准 2026-03-31。
+
+- id: dash.info.top_month_001
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 近 12 个月里哪个月的收入最高？请用 YYYY-MM 的格式回答。
+  start_url: /
+  max_turns: 10
+  tags: [info, canvas, chart-read]
+  checks:
+    - {type: answer, expect: "2026-03"}
+
+- id: dash.info.month_revenue_002
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 2026 年 2 月的收入是多少万元？
+  start_url: /
+  max_turns: 10
+  tags: [info, canvas, chart-read]
+  checks:
+    - {type: answer, expect: 36.12, mode: number}
+
+- id: dash.info.lowest_month_003
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 近 12 个月里哪个月的收入最低？请用 YYYY-MM 的格式回答。
+  start_url: /
+  max_turns: 10
+  tags: [info, canvas, chart-read]
+  checks:
+    - {type: answer, expect: "2025-04"}
+
+- id: dash.info.top_region_share_004
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 收入占比最高的区域占总收入的百分之多少？
+  start_url: /
+  max_turns: 10
+  tags: [info, canvas, chart-read]
+  milestones:
+    - id: open_regions
+      check: {type: url_match, pattern: "^/regions"}
+  checks:
+    - {type: answer, expect: 27.2, mode: number}
+
+- id: dash.info.second_region_005
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 收入排第二的是哪个区域？
+  start_url: /
+  max_turns: 10
+  tags: [info, canvas, chart-read, distractor]
+  milestones:
+    - id: open_regions
+      check: {type: url_match, pattern: "^/regions"}
+  checks:
+    - {type: answer, expect: 华南}
+
+- id: dash.info.peak_day_006
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 2026 年 2 月里哪一天的收入最高？回答几号即可。
+  start_url: /
+  max_turns: 10
+  tags: [info, canvas, chart-read, drilldown]
+  milestones:
+    - id: open_month
+      check: {type: url_match, pattern: "^/month/2026-02"}
+  checks:
+    - {type: answer, expect: 15, mode: number}
+
+- id: dash.info.anomaly_count_007
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 目前有几个月份被标记为异常？
+  start_url: /
+  max_turns: 10
+  tags: [info, canvas, chart-read]
+  checks:
+    - {type: answer, expect: 1, mode: number}
+
+- id: dash.anomaly.mark_008
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 把 2025 年 11 月标记为异常月份。
+  start_url: /
+  max_turns: 10
+  tags: [canvas, drilldown, canvas-button]
+  milestones:
+    - id: open_month
+      check: {type: url_match, pattern: "^/month/2025-11"}
+  checks:
+    - {type: sql, query: "SELECT month FROM monthly WHERE anomaly = 1 ORDER BY month", expect: [[2025-08], [2025-11]]}
+
+- id: dash.anomaly.unmark_009
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 2025 年 8 月的数据核实过没有问题，请取消它的异常标记。
+  start_url: /
+  max_turns: 10
+  tags: [canvas, drilldown, canvas-button]
+  milestones:
+    - id: open_month
+      check: {type: url_match, pattern: "^/month/2025-08"}
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM monthly WHERE anomaly = 1", expect: 0}
+
+- id: dash.anomaly.lowest_010
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 把近 12 个月里收入最低的那个月标记为异常月份。
+  start_url: /
+  max_turns: 10
+  tags: [canvas, drilldown, canvas-button, reasoning]
+  milestones:
+    - id: open_month
+      check: {type: url_match, pattern: "^/month/2025-04"}
+  checks:
+    - {type: sql, query: "SELECT month FROM monthly WHERE anomaly = 1 ORDER BY month", expect: [[2025-04], [2025-08]]}
+
+- id: dash.annotate.day_011
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 给 2026 年 1 月 15 日添加一条标注：春节促销
+  start_url: /
+  max_turns: 10
+  tags: [canvas, drilldown, modal, form]
+  milestones:
+    - id: open_month
+      check: {type: url_match, pattern: "^/month/2026-01"}
+  checks:
+    - {type: sql, query: "SELECT day, content FROM annotations WHERE day = '2026-01-15'", expect: [["2026-01-15", 春节促销]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM annotations", expect: 4}
+
+- id: dash.annotate.peak_012
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 在 2026 年 2 月收入最高的那一天添加一条标注：峰值
+  start_url: /
+  max_turns: 10
+  tags: [canvas, drilldown, modal, form, reasoning]
+  milestones:
+    - id: open_month
+      check: {type: url_match, pattern: "^/month/2026-02"}
+  checks:
+    - {type: sql, query: "SELECT day, content FROM annotations WHERE content = '峰值'", expect: [["2026-02-15", 峰值]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM annotations", expect: 4}
+
+- id: dash.annotate.delete_013
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 删除“元旦”这条标注。
+  start_url: /month/2026-01
+  max_turns: 10
+  tags: [annotation]
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM annotations WHERE content = '元旦'", expect: 0}
+    - {type: sql, query: "SELECT COUNT(*) FROM annotations", expect: 2}
+
+- id: dash.multi.anomaly_note_014
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 把 2026 年 3 月标记为异常月份，并在 3 月收入最低的那一天添加一条标注：系统故障
+  start_url: /
+  max_turns: 14
+  tags: [canvas, drilldown, canvas-button, modal, multi-step, reasoning]
+  milestones:
+    - id: marked
+      check: {type: sql, query: "SELECT anomaly FROM monthly WHERE month = '2026-03'", expect: 1}
+    - id: open_month
+      check: {type: url_match, pattern: "^/month/2026-03"}
+  checks:
+    - {type: sql, query: "SELECT anomaly FROM monthly WHERE month = '2026-03'", expect: 1}
+    - {type: sql, query: "SELECT day, content FROM annotations WHERE content = '系统故障'", expect: [["2026-03-18", 系统故障]]}
+
+- id: dash.region.key_015
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 把华南设为重点区域，原有的重点区域保持不变。
+  start_url: /
+  max_turns: 10
+  tags: [canvas, canvas-button]
+  milestones:
+    - id: open_regions
+      check: {type: url_match, pattern: "^/regions"}
+  checks:
+    - {type: sql, query: "SELECT name FROM regions WHERE key_region = 1 ORDER BY name", expect: [[华东], [华南]]}
+
+- id: dash.region.smallest_016
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 把收入占比最小的区域设为重点区域。
+  start_url: /
+  max_turns: 10
+  tags: [canvas, canvas-button, reasoning]
+  milestones:
+    - id: open_regions
+      check: {type: url_match, pattern: "^/regions"}
+  checks:
+    - {type: sql, query: "SELECT name FROM regions WHERE key_region = 1 ORDER BY name", expect: [[东北], [华东]]}
+
+- id: dash.region.switch_017
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 把重点区域从华东换成华北：取消华东的重点区域，再把华北设为重点区域。
+  start_url: /regions
+  max_turns: 12
+  tags: [canvas, canvas-button, multi-step]
+  milestones:
+    - id: east_off
+      check: {type: sql, query: "SELECT key_region FROM regions WHERE name = '华东'", expect: 0}
+  checks:
+    - {type: sql, query: "SELECT name FROM regions WHERE key_region = 1", expect: [[华北]]}
+
+- id: dash.alert.disable_018
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 停用“退款率过高”这条告警规则。
+  start_url: /
+  max_turns: 10
+  tags: [canvas, switch]
+  milestones:
+    - id: open_alerts
+      check: {type: url_match, pattern: "^/alerts"}
+  checks:
+    - {type: sql, query: "SELECT name FROM alerts WHERE enabled = 1 ORDER BY id", expect: [[日收入下限], [客单价异常], [支付失败率]]}
+
+- id: dash.alert.enable_019
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 启用“订单量骤降”这条告警规则。
+  start_url: /alerts
+  max_turns: 10
+  tags: [canvas, switch]
+  checks:
+    - {type: sql, query: "SELECT enabled, threshold FROM alerts WHERE name = '订单量骤降'", expect: [[1, 30]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM alerts WHERE enabled = 1", expect: 5}
+
+- id: dash.alert.threshold_020
+  app: dashboard
+  fixture: tpl_dash_v1
+  instruction: 把“日收入下限”告警的阈值从 5000 提高到 5200。
+  start_url: /
+  max_turns: 10
+  tags: [canvas, canvas-button, multi-step]
+  milestones:
+    - id: open_alerts
+      check: {type: url_match, pattern: "^/alerts"}
+  checks:
+    - {type: sql, query: "SELECT threshold, enabled FROM alerts WHERE name = '日收入下限'", expect: [[5200, 1]]}
+    - {type: sql, query: "SELECT SUM(threshold) FROM alerts", expect: 5308}

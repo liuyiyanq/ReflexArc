@@ -3,7 +3,7 @@ GO_MODULE := github.com/liuyiyanq/ReflexArc
 # 生成代码不参与格式检查
 GO_SRC = $$(find . -name '*.go' -not -path './gen/*')
 
-.PHONY: check fmt lint test lint-go lint-py test-go test-py proto test-apps shop-e2e dev-up dev-down shop-image shop-template envd envd-run envd-smoke tasks-check golden
+.PHONY: check fmt lint test lint-go lint-py test-go test-py proto test-apps shop-e2e dev-up dev-down shop-image shop-template dash-image dash-template envd envd-run envd-smoke tasks-check golden
 
 # 本地依赖跑在 colima 上；有 docker compose 插件就用插件，否则用独立的 docker-compose
 COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo docker-compose)
@@ -51,6 +51,7 @@ test-py:
 # 自建应用各自是独立的 uv 项目；端到端测试需要容器，单独用 make shop-e2e 跑
 test-apps:
 	cd apps/shop-admin && uv run --locked pytest -q
+	cd apps/dashboard && uv run --locked pytest -q
 
 shop-e2e: dev-up
 	apps/shop-admin/scripts/e2e.sh
@@ -70,6 +71,13 @@ shop-image:
 shop-template:
 	cd apps/shop-admin && uv run python -m shop_admin build-template --server mysql+pymysql://root:reflexarc@127.0.0.1:3306 >/dev/null
 
+dash-image: export DOCKER_HOST = unix://$(HOME)/.colima/default/docker.sock
+dash-image:
+	docker build -q $(SHOP_BUILD_ARGS) -t reflexarc/dashboard:dev apps/dashboard
+
+dash-template:
+	cd apps/dashboard && uv run python -m dashboard build-template --server mysql+pymysql://root:reflexarc@127.0.0.1:3306 >/dev/null
+
 envd:
 	cd $(GO_DIR) && go build -o ../bin/envd ./cmd/envd
 
@@ -84,7 +92,7 @@ envd-smoke:
 
 # 校验任务定义；本地 MySQL 起着时再在模板上试跑每条 sql 判定
 tasks-check:
-	cd $(GO_DIR) && go run ./cmd/taskcheck $(if $(MYSQL_DSN),-mysql "$(MYSQL_DSN)") ../apps/shop-admin/tasks
+	cd $(GO_DIR) && go run ./cmd/taskcheck $(if $(MYSQL_DSN),-mysql "$(MYSQL_DSN)") ../apps/shop-admin/tasks ../apps/dashboard/tasks
 
 # 通过 envd 跑所有任务的标准答案脚本（envd 需已启动）
 golden:

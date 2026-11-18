@@ -75,7 +75,10 @@ async def main() -> None:
                 ok = sum(e.success for e in eps)
                 print(f"{CONFIG_NAMES[cfg]}：{ok}/{len(eps)}，累计花费 ${gw.budget.spent:.4f}", flush=True)
 
-    summaries = [summarize(CONFIG_NAMES[c], list(read_episodes(out / c)), tasks) for c in args.configs]
+    summaries = [
+        summarize(CONFIG_NAMES[c], [e for e in read_episodes(out / c) if e.task_id in tasks], tasks)
+        for c in args.configs
+    ]
     meta = {
         "生成时间": f"{dt.datetime.now():%Y-%m-%d %H:%M}",
         "任务集": f"{len(tasks)} 个任务{f'（{args.split}）' if args.split else ''} × {args.repeats} 次",

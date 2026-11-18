@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}首页{% endblock %}
+{% block content %}
+<div class="cards">
+  <a class="card" href="/orders?status=paid"><div class="num">{{ stats.to_ship }}</div><div>待发货订单</div></a>
+  <a class="card" href="/refunds?status=pending"><div class="num">{{ stats.pending_refunds }}</div><div>待审核退款</div></a>
+  <a class="card" href="/products?status=on"><div class="num">{{ stats.on_sale }}</div><div>在售商品</div></a>
+  <div class="card"><div class="num">{{ stats.low_stock }}</div><div>库存不足 10 件的商品</div></div>
+</div>
+{% endblock %}

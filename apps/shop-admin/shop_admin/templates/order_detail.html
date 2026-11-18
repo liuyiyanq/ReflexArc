@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}订单 {{ order.order_no }}{% endblock %}
+{% block content %}
+<section class="panel">
+  <dl class="info">
+    <dt>状态</dt><dd>{{ ORDER_STATUS[order.status] }}</dd>
+    <dt>客户</dt><dd>{{ order.customer }}（{{ order.phone }}）</dd>
+    <dt>收货地址</dt><dd>{{ order.address }}</dd>
+    <dt>订单金额</dt><dd>¥{{ order.total | money }}</dd>
+    <dt>下单时间</dt><dd>{{ order.created_at | dt }}</dd>
+    {% if order.shipped_at %}<dt>发货时间</dt><dd>{{ order.shipped_at | dt }}</dd>{% endif %}
+  </dl>
+  <div class="actions">
+    {% if order.status == 'paid' %}
+    <form method="post" action="/orders/{{ order.order_no }}/ship" data-confirm="确定将订单 {{ order.order_no }} 标记为已发货吗？">
+      <button class="btn btn-primary" type="submit">发货</button>
+    </form>
+    <form method="post" action="/orders/{{ order.order_no }}/cancel" data-confirm="确定取消订单 {{ order.order_no }} 吗？">
+      <button class="btn danger" type="submit">取消订单</button>
+    </form>
+    {% endif %}
+    {% if order.status != 'cancelled' %}<a class="btn" href="/orders/{{ order.order_no }}/refund">申请退款</a>{% endif %}
+  </div>
+</section>
+
+<h2>商品明细</h2>
+<table>
+  <thead><tr><th>SKU</th><th>商品名称</th><th>单价</th><th>数量</th><th>小计</th></tr></thead>
+  <tbody>
+  {% for i in items %}
+    <tr><td>{{ i.sku }}</td><td>{{ i.product_name }}</td><td>¥{{ i.unit_price | money }}</td><td>{{ i.qty }}</td><td>¥{{ (i.unit_price * i.qty) | money }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2>退款记录</h2>
+{% if refunds %}
+<table>
+  <thead><tr><th>退款单号</th><th>商品</th><th>数量</th><th>金额</th><th>原因</th><th>状态</th></tr></thead>
+  <tbody>
+  {% for r in refunds %}
+    <tr><td>{{ r.refund_no }}</td><td>{{ r.item_sku }}</td><td>{{ r.qty }}</td><td>¥{{ r.amount | money }}</td><td>{{ r.reason }}</td><td>{{ REFUND_STATUS[r.status] }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p class="empty">暂无退款</p>{% endif %}
+
+<h2>备注</h2>
+<ul class="notes">
+  {% for n in notes %}
+  <li>
+    <span>{{ n.content }}</span> <small>{{ n.created_at | dt }}</small>
+    <form method="post" action="/orders/{{ order.order_no }}/notes/{{ n.id }}/delete" data-confirm="确定删除这条备注吗？">
+      <button class="link danger" type="submit">删除</button>
+    </form>
+  </li>
+  {% else %}
+  <li class="empty">暂无备注</li>
+  {% endfor %}
+</ul>
+<form class="inline-form" method="post" action="/orders/{{ order.order_no }}/notes">
+  <label for="note-content">新增备注</label>
+  <input id="note-content" name="content" maxlength="255">
+  <button class="btn" type="submit">添加备注</button>
+</form>
+<p><a href="/orders">返回订单列表</a></p>
+{% endblock %}

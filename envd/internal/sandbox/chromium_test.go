@@ -7,35 +7,16 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/chromedp/chromedp"
-	"github.com/chromedp/chromedp/remote"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-)
 
-// chromePath 优先读 ENVD_CHROME；macOS 上退回 Playwright 缓存里的 Chrome for Testing.
-func chromePath(t *testing.T) string {
-	t.Helper()
-	if p := os.Getenv("ENVD_CHROME"); p != "" {
-		return p
-	}
-	if runtime.GOOS == "darwin" {
-		home, _ := os.UserHomeDir()
-		matches, _ := filepath.Glob(filepath.Join(home, "Library/Caches/ms-playwright/chromium-*/chrome-mac-arm64",
-			"Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"))
-		if len(matches) > 0 {
-			return matches[len(matches)-1]
-		}
-	}
-	t.Skip("未找到 Chromium，设置 ENVD_CHROME 后再跑")
-	return ""
-}
+	"github.com/liuyiyanq/ReflexArc/envd/internal/testutil"
+)
 
 // leftoverProcesses 统计命令行里带有 dataDir 的进程数.
 func leftoverProcesses(t *testing.T, dataDir string) int {
@@ -52,7 +33,7 @@ func leftoverProcesses(t *testing.T, dataDir string) int {
 }
 
 func TestLaunch(t *testing.T) {
-	cfg := DefaultLaunchConfig(chromePath(t), t.TempDir())
+	cfg := DefaultLaunchConfig(testutil.ChromePath(t), t.TempDir())
 	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = io.WriteString(w, "<title>shop</title><p>ok</p>")
@@ -69,9 +50,8 @@ func TestLaunch(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = b.Close() })
 
-	allocCtx, cancelAlloc := remote.NewAllocator(ctx, b.CDPURL)
-	t.Cleanup(cancelAlloc)
-	tabCtx, cancelTab := chromedp.NewContext(allocCtx)
+	tabCtx, cancelTab, err := AttachPage(ctx, b.CDPURL)
+	require.NoError(t, err)
 	t.Cleanup(cancelTab)
 
 	tests := []struct {
@@ -98,9 +78,9 @@ func TestLaunch(t *testing.T) {
 
 	t.Run("时区、语言和窗口大小固定", func(t *testing.T) {
 		got, err := chromedp.Run(tabCtx, chromedp.Evaluate[[]any](
-			`[Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.language, window.innerWidth]`))
+			`[Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.language, window.innerWidth, window.innerHeight]`))
 		require.NoError(t, err)
-		assert.Equal(t, []any{"Asia/Shanghai", "zh-CN", float64(1280)}, got)
+		assert.Equal(t, []any{"Asia/Shanghai", "zh-CN", float64(1280), float64(800)}, got)
 	})
 
 	dataDir := b.DataDir
@@ -111,7 +91,7 @@ func TestLaunch(t *testing.T) {
 
 // TestLaunch_Cycles 反复启动、回收，检查没有残留进程；ENVD_LONG=1 时跑满 100 次.
 func TestLaunch_Cycles(t *testing.T) {
-	cfg := DefaultLaunchConfig(chromePath(t), t.TempDir())
+	cfg := DefaultLaunchConfig(testutil.ChromePath(t), t.TempDir())
 	n := 3
 	if os.Getenv("ENVD_LONG") == "1" {
 		n = 100

@@ -10,8 +10,8 @@ import re
 import time
 from typing import Any
 
-from playwright.async_api import Page, async_playwright
 from playwright.async_api import Error as PlaywrightError
+from playwright.async_api import Page, async_playwright
 
 from reflexarc.data.schema import Cost, PrimitiveStep
 from reflexarc.executors.base import ExecRequest, ExecResult, ExecutorCard
@@ -38,7 +38,8 @@ SNAPSHOT_JS = r"""
     const row = el.closest('tr, li');
     const d = {i, tag: el.tagName.toLowerCase()};
     if (el.tagName === 'INPUT' && el.type) d.type = el.type;
-    const text = (el.innerText || el.value || el.placeholder || el.getAttribute('aria-label') || '').trim().slice(0, 40);
+    const raw = el.innerText || el.value || el.placeholder || el.getAttribute('aria-label') || '';
+    const text = raw.trim().slice(0, 40);
     if (text) d.text = text;
     if (label && label !== text) d.label = label.slice(0, 40);
     if (row) d.row = row.innerText.replace(/\s+/g, ' ').slice(0, 80);
@@ -53,9 +54,9 @@ SNAPSHOT_JS = r"""
     out.push(d); i++;
   }
   return {url: location.pathname + location.search, title: document.title,
-          text: document.body.innerText.slice(0, %d), elements: out};
+          text: document.body.innerText.slice(0, __TEXT_CHARS__), elements: out};
 }
-""" % PAGE_TEXT_CHARS
+""".replace("__TEXT_CHARS__", str(PAGE_TEXT_CHARS))
 
 SYSTEM = """你是一个网页操作执行器。每一步你会看到页面的可见文本和带编号的可交互控件列表，输出下一步的一个动作。
 只输出一行 JSON，不要输出其他内容。可用动作：
@@ -102,7 +103,10 @@ class DomExecutor:
             snap = await page.evaluate(SNAPSHOT_JS)
             r = await self.gateway.chat(
                 self.role,
-                [{"role": "system", "content": SYSTEM}, {"role": "user", "content": render(req.subgoal, history, snap)}],
+                [
+                    {"role": "system", "content": SYSTEM},
+                    {"role": "user", "content": render(req.subgoal, history, snap)},
+                ],
                 max_tokens=200,
             )
             cost = add_cost(cost, r.cost())

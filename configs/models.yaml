@@ -34,6 +34,28 @@ roles:
     model: bytedance/ui-tars-1.5-7b
     price_in: 0.10
     price_out: 0.20
+    coord: uitars
+  # 视觉执行器的对比候选（EXE-04）
+  vision_seed:
+    platform: openrouter
+    model: bytedance-seed/seed-2.0-mini
+    price_in: 0.10
+    price_out: 0.40
+    extra_body: {reasoning: {enabled: false}}
+    coord: norm1000
+  vision_qwen3vl:
+    platform: openrouter
+    model: qwen/qwen3-vl-30b-a3b-instruct
+    price_in: 0.15
+    price_out: 0.60
+    coord: norm1000
+  vision_qwen35:
+    platform: openrouter
+    model: qwen/qwen3.5-flash-02-23
+    price_in: 0.065
+    price_out: 0.26
+    extra_body: {reasoning: {enabled: false}}
+    coord: norm1000
   # teacher planner 和离线标注
   teacher:
     platform: openrouter

@@ -12,7 +12,8 @@ PAGE = """<!doctype html><meta charset="utf-8"><title>设置</title>
 <label for="email">通知邮箱</label><input id="email" value="old@example.com">
 <label><input type="checkbox" id="sms" checked> 短信通知</label>
 <select id="city"><option>北京</option><option>上海</option></select>
-<button onclick="document.getElementById('msg').textContent = '已保存：' + document.getElementById('email').value">保存</button>
+<button onclick="const v = document.getElementById('email').value;
+  document.getElementById('msg').textContent = '已保存：' + v">保存</button>
 <div id="msg"></div>
 <input type="hidden" name="csrf" value="x">"""
 
@@ -93,7 +94,12 @@ def test_parse_action(text, want) -> None:
 
 
 def test_render() -> None:
-    snap = {"title": "订单", "url": "/orders", "text": "订单列表", "elements": [{"i": 0, "tag": "button", "text": "查询"}]}
+    snap = {
+        "title": "订单",
+        "url": "/orders",
+        "text": "订单列表",
+        "elements": [{"i": 0, "tag": "button", "text": "查询"}],
+    }
     out = render("查询订单", [], snap)
     assert out.startswith("子目标：查询订单")
     assert "（无）" in out and '{"i": 0, "tag": "button", "text": "查询"}' in out

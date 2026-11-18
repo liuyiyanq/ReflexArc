@@ -67,6 +67,8 @@ class Role:
     price_in: float = 0.0
     price_out: float = 0.0
     extra_body: dict[str, Any] = field(default_factory=dict)
+    # 视觉模型输出坐标的坐标系：uitars / norm1000 / pixel，非视觉角色留空
+    coord: str = ""
 
 
 @dataclass(frozen=True)

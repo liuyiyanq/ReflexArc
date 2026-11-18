@@ -90,22 +90,30 @@ async def main() -> None:
                 row["run"] = run
                 rows.append(row)
                 mark = "✓" if row["success"] else "✗"
-                print(f"{mark} {task_id} run{run} {row['status']} {row['steps']} 步 "
-                      f"{row['latency_s']:.1f}s ${row['cost_usd']:.5f} {row['message']}", flush=True)
+                print(
+                    f"{mark} {task_id} run{run} {row['status']} {row['steps']} 步 "
+                    f"{row['latency_s']:.1f}s ${row['cost_usd']:.5f} {row['message']}",
+                    flush=True,
+                )
 
         t0 = time.monotonic()
         await asyncio.gather(*(job(t, r) for t, r in jobs))
 
     ok = sum(r["success"] for r in rows)
     claimed = sum(r["status"] == "claimed_done" for r in rows)
+    false_claims = sum(r["status"] == "claimed_done" and not r["success"] for r in rows)
     model = gw.cfg.roles[args.role].model
-    print(f"\n{args.executor} / {model}：成功 {ok}/{len(rows)}（{ok / len(rows):.0%}），"
-          f"自报完成 {claimed}/{len(rows)}，误报完成 {sum(r['status'] == 'claimed_done' and not r['success'] for r in rows)}")
-    print(f"单次子目标：耗时中位数 {statistics.median(r['latency_s'] for r in rows):.1f}s，"
-          f"平均花费 ${statistics.mean(r['cost_usd'] for r in rows):.5f}，"
-          f"平均步数 {statistics.mean(r['steps'] for r in rows):.1f}，"
-          f"每次调用平均输入 {statistics.mean(r['input_tokens_per_call'] for r in rows):.0f} token；"
-          f"总耗时 {time.monotonic() - t0:.0f}s，总花费 ${gw.budget.spent:.4f}")
+    print(
+        f"\n{args.executor} / {model}：成功 {ok}/{len(rows)}（{ok / len(rows):.0%}），"
+        f"自报完成 {claimed}/{len(rows)}，误报完成 {false_claims}"
+    )
+    print(
+        f"单次子目标：耗时中位数 {statistics.median(r['latency_s'] for r in rows):.1f}s，"
+        f"平均花费 ${statistics.mean(r['cost_usd'] for r in rows):.5f}，"
+        f"平均步数 {statistics.mean(r['steps'] for r in rows):.1f}，"
+        f"每次调用平均输入 {statistics.mean(r['input_tokens_per_call'] for r in rows):.0f} token；"
+        f"总耗时 {time.monotonic() - t0:.0f}s，总花费 ${gw.budget.spent:.4f}"
+    )
     by_task: dict[str, list[bool]] = {}
     for r in rows:
         by_task.setdefault(r["task"], []).append(r["success"])

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}审批单 A-{{ '%03d' % a.id }}{% endblock %}
+{% block content %}
+<section class="panel narrow">
+  <dl class="info">
+    <dt>类型</dt><dd>{{ KIND[a.kind] }}</dd>
+    <dt>申请人</dt><dd>{{ a.applicant }}（{{ a.department }}）</dd>
+    {% if a.kind == 'leave' %}<dt>天数</dt><dd>{{ a.days }} 天</dd>{% else %}<dt>金额</dt><dd>¥{{ a.amount }}</dd>{% endif %}
+    <dt>事由</dt><dd>{{ a.reason }}</dd>
+    <dt>提交时间</dt><dd>{{ a.submitted_at.strftime('%Y-%m-%d %H:%M') }}</dd>
+    <dt>状态</dt><dd id="decision">{{ DECISION[a.status] }}</dd>
+    {% if a.comment %}<dt>审批意见</dt><dd>{{ a.comment }}</dd>{% endif %}
+  </dl>
+  {% if a.status == 'pending' %}
+  <div class="form-actions">
+    <button class="btn btn-primary" type="button" data-open="approve-modal">同意</button>
+    <button class="btn danger" type="button" data-open="reject-modal">驳回</button>
+  </div>
+  {% endif %}
+  <p><a href="/approvals">返回审批中心</a></p>
+</section>
+{% for d, label, hint in [('approved', '同意', '审批意见（选填）'), ('rejected', '驳回', '驳回原因（必填）')] %}
+<div id="{{ 'approve' if d == 'approved' else 'reject' }}-modal" class="modal-mask" hidden>
+  <form class="modal" role="dialog" aria-modal="true" method="post" action="/approvals/{{ a.id }}/decide">
+    <input type="hidden" name="decision" value="{{ d }}">
+    <label for="comment-{{ d }}">{{ hint }}</label>
+    <textarea id="comment-{{ d }}" name="comment" rows="3"></textarea>
+    <div class="modal-actions"><button type="button" class="btn" data-close>取消</button><button type="submit" class="btn btn-primary">确认{{ label }}</button></div>
+  </form>
+</div>
+{% endfor %}
+{% endblock %}

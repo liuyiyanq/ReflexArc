@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}提交工单{% endblock %}
+{% block content %}
+<form class="form" method="post" action="/tickets">
+  <label for="title">标题</label><input id="title" name="title" maxlength="64">
+  <label for="requester">提交人</label><input id="requester" name="requester" maxlength="16">
+  <label for="category">分类</label>
+  <select id="category" name="category">{% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select>
+  <label for="priority">优先级</label>
+  <select id="priority" name="priority">{% for k, v in PRIORITY.items() %}<option value="{{ k }}" {{ 'selected' if k == 'normal' }}>{{ v }}</option>{% endfor %}</select>
+  <label for="description">问题描述</label><textarea id="description" name="description" rows="4"></textarea>
+  <div class="form-actions"><button class="btn btn-primary" type="submit">提交工单</button></div>
+</form>
+{% endblock %}

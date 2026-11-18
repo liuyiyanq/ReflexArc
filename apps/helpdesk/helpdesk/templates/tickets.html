@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}工单列表{% endblock %}
+{% block content %}
+<form class="filters" method="get" action="/tickets">
+  <label>状态
+    <select name="status"><option value="">全部</option>
+      {% for k, v in STATUS.items() %}<option value="{{ k }}" {{ 'selected' if f.status == k }}>{{ v }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>优先级
+    <select name="priority"><option value="">全部</option>
+      {% for k, v in PRIORITY.items() %}<option value="{{ k }}" {{ 'selected' if f.priority == k }}>{{ v }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>处理人
+    <select name="assignee"><option value="">全部</option><option value="none" {{ 'selected' if f.assignee == 'none' }}>未指派</option>
+      {% for a in AGENTS %}<option value="{{ a }}" {{ 'selected' if f.assignee == a }}>{{ a }}</option>{% endfor %}
+    </select>
+  </label>
+  <input name="q" value="{{ f.q }}" placeholder="搜索标题">
+  <button class="btn" type="submit">筛选</button>
+</form>
+<form id="bulk-form" class="bulk" method="post" action="/tickets/bulk">
+  <input type="hidden" name="back" value="{{ here }}">
+  <span>已选 <b id="bulk-count">0</b> 项</span>
+  <select name="assignee"><option value="">选择处理人</option>{% for a in AGENTS %}<option value="{{ a }}">{{ a }}</option>{% endfor %}</select>
+  <button class="btn" type="submit" name="action" value="assign">批量指派</button>
+  <button class="btn danger" type="submit" name="action" value="close" data-confirm="确定关闭选中的工单吗？">批量关闭</button>
+</form>
+<table>
+  <thead><tr><th><input type="checkbox" id="check-all" aria-label="全选本页"></th><th>编号</th><th>标题</th><th>提交人</th><th>分类</th><th>优先级</th><th>状态</th><th>处理人</th><th>更新时间</th></tr></thead>
+  <tbody>
+  {% for t in rows %}
+    <tr>
+      <td><input type="checkbox" name="ids" value="{{ t.id }}" form="bulk-form" aria-label="选择 {{ t.id | no }}"></td>
+      <td>{{ t.id | no }}</td>
+      <td><a href="/tickets/{{ t.id }}">{{ t.title }}</a></td>
+      <td>{{ t.requester }}</td><td>{{ t.category }}</td>
+      <td><span class="pri pri-{{ t.priority }}">{{ PRIORITY[t.priority] }}</span></td>
+      <td>{{ STATUS[t.status] }}</td><td>{{ t.assignee or '未指派' }}</td>
+      <td>{{ t.updated_at.strftime('%m-%d %H:%M') }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="9" class="empty">没有符合条件的工单</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<div class="pager">
+  <span>共 {{ total }} 条，第 {{ page }} / {{ pages }} 页</span>
+  {% if page > 1 %}<a href="{{ prev_link }}">上一页</a>{% endif %}
+  {% if page < pages %}<a href="{{ next_link }}">下一页</a>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,880 @@
+# 工单与审批任务：工单列表每页 10 条，按编号倒序；处理人要从自动补全候选里点选。fixture 时间基准 2026-05-12。
+
+- id: helpdesk.assign.single_001
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 把工单《邮箱无法登录》指派给李楠。
+  start_url: /tickets
+  max_turns: 10
+  tags: [autocomplete, pagination]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/1(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT assignee, status FROM tickets WHERE id = 1", expect: [["李楠", "open"]]}
+
+- id: helpdesk.assign.single_002
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 把工单《新电脑需要安装设计软件》指派给张薇。
+  start_url: /tickets
+  max_turns: 10
+  tags: [autocomplete, pagination]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/6(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT assignee, status FROM tickets WHERE id = 6", expect: [["张薇", "open"]]}
+
+- id: helpdesk.assign.single_003
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 把工单《申请测试服务器登录权限》指派给李娜。
+  start_url: /tickets
+  max_turns: 10
+  tags: [autocomplete, pagination]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/12(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT assignee, status FROM tickets WHERE id = 12", expect: [["李娜", "open"]]}
+
+- id: helpdesk.assign.single_004
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 把工单《申请外网白名单》指派给刘洋。
+  start_url: /tickets
+  max_turns: 10
+  tags: [autocomplete, pagination]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/24(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT assignee, status FROM tickets WHERE id = 24", expect: [["刘洋", "open"]]}
+
+- id: helpdesk.assign.single_005
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 把工单《会议室预订系统登录不了》指派给张伟。
+  start_url: /tickets
+  max_turns: 10
+  tags: [autocomplete, pagination]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/34(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT assignee, status FROM tickets WHERE id = 34", expect: [["张伟", "open"]]}
+
+- id: helpdesk.assign.reassign_006
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 工单《显示器闪屏》现在由张薇处理，请改派给张伟。
+  start_url: /tickets
+  max_turns: 10
+  tags: [autocomplete, pagination]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/9(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT assignee FROM tickets WHERE id = 9", expect: "张伟"}
+
+- id: helpdesk.assign.reassign_007
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 工单《报表系统导出报错》现在由李楠处理，请改派给李娜。
+  start_url: /tickets
+  max_turns: 10
+  tags: [autocomplete, pagination]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/10(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT assignee FROM tickets WHERE id = 10", expect: "李娜"}
+
+- id: helpdesk.assign.reassign_008
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 工单《报销系统上传附件失败》现在由陈静处理，请改派给李楠。
+  start_url: /tickets
+  max_turns: 10
+  tags: [autocomplete, pagination]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/31(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT assignee FROM tickets WHERE id = 31", expect: "李楠"}
+
+- id: helpdesk.priority.set_009
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 把工单《键盘按键失灵》的优先级改为“普通”。
+  start_url: /tickets
+  max_turns: 10
+  tags: [select, pagination]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/13(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT priority FROM tickets WHERE id = 13", expect: "normal"}
+
+- id: helpdesk.priority.set_010
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 把工单《办公网 IP 冲突》的优先级改为“紧急”。
+  start_url: /tickets
+  max_turns: 10
+  tags: [select, pagination]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/18(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT priority FROM tickets WHERE id = 18", expect: "urgent"}
+
+- id: helpdesk.priority.set_011
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 把工单《无线网络信号弱》的优先级改为“普通”。
+  start_url: /tickets
+  max_turns: 10
+  tags: [select, pagination]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/35(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT priority FROM tickets WHERE id = 35", expect: "normal"}
+
+- id: helpdesk.priority.set_012
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 把工单《共享盘访问很慢》的优先级改为“低”。
+  start_url: /tickets
+  max_turns: 10
+  tags: [select, pagination]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/7(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT priority FROM tickets WHERE id = 7", expect: "low"}
+
+- id: helpdesk.status.start_013
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 开始处理工单《会议室投影仪没有信号》。
+  start_url: /tickets
+  max_turns: 10
+  tags: [form]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/2(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status FROM tickets WHERE id = 2", expect: "in_progress"}
+
+- id: helpdesk.status.start_014
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 开始处理工单《会议室电话无声音》。
+  start_url: /tickets
+  max_turns: 10
+  tags: [form]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/16(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status FROM tickets WHERE id = 16", expect: "in_progress"}
+
+- id: helpdesk.status.start_015
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 开始处理工单《域账号被锁定》。
+  start_url: /tickets
+  max_turns: 10
+  tags: [form]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/23(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status FROM tickets WHERE id = 23", expect: "in_progress"}
+
+- id: helpdesk.status.assign_start_016
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 让张伟接手工单《笔记本电池鼓包》并开始处理。
+  start_url: /tickets
+  max_turns: 12
+  tags: [autocomplete, form, multi-step]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/21(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT assignee, status FROM tickets WHERE id = 21", expect: [["张伟", "in_progress"]]}
+
+- id: helpdesk.status.assign_start_017
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 让李娜接手工单《新员工开通邮箱》并开始处理。
+  start_url: /tickets
+  max_turns: 12
+  tags: [autocomplete, form, multi-step]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/29(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT assignee, status FROM tickets WHERE id = 29", expect: [["李娜", "in_progress"]]}
+
+- id: helpdesk.status.assign_start_018
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 让陈静接手工单《申请共享盘财务目录权限》并开始处理。
+  start_url: /tickets
+  max_turns: 12
+  tags: [autocomplete, form, multi-step]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/27(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT assignee, status FROM tickets WHERE id = 27", expect: [["陈静", "in_progress"]]}
+
+- id: helpdesk.status.resolve_019
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 把工单《VPN 频繁断线》标记为已解决，解决说明写“已更换 VPN 客户端版本”。
+  start_url: /tickets
+  max_turns: 10
+  tags: [modal, form]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/4(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status, resolution FROM tickets WHERE id = 4", expect: [["resolved", "已更换 VPN 客户端版本"]]}
+
+- id: helpdesk.status.resolve_020
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 把工单《客户管理系统打不开》标记为已解决，解决说明写“已扩容数据库连接池”。
+  start_url: /tickets
+  max_turns: 10
+  tags: [modal, form]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/14(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status, resolution FROM tickets WHERE id = 14", expect: [["resolved", "已扩容数据库连接池"]]}
+
+- id: helpdesk.status.resolve_021
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 把工单《办公软件激活失败》标记为已解决，解决说明写“已重新绑定授权”。
+  start_url: /tickets
+  max_turns: 10
+  tags: [modal, form]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/22(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status, resolution FROM tickets WHERE id = 22", expect: [["resolved", "已重新绑定授权"]]}
+
+- id: helpdesk.status.resolve_022
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 把工单《会议室投影仪没有信号》标记为已解决，解决说明写“更换了 HDMI 转接头”。
+  start_url: /tickets
+  max_turns: 10
+  tags: [modal, form]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/2(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status, resolution FROM tickets WHERE id = 2", expect: [["resolved", "更换了 HDMI 转接头"]]}
+
+- id: helpdesk.status.close_023
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 关闭工单《打印机卡纸》。
+  start_url: /tickets
+  max_turns: 10
+  tags: [modal, pagination]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/5(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status FROM tickets WHERE id = 5", expect: "closed"}
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets WHERE status = 'closed'", expect: 4}
+
+- id: helpdesk.status.close_024
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 关闭工单《杀毒软件过期提醒》。
+  start_url: /tickets
+  max_turns: 10
+  tags: [modal, pagination]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/19(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status FROM tickets WHERE id = 19", expect: "closed"}
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets WHERE status = 'closed'", expect: 4}
+
+- id: helpdesk.status.close_025
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 关闭工单《视频会议卡顿》。
+  start_url: /tickets
+  max_turns: 10
+  tags: [modal, pagination]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/28(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status FROM tickets WHERE id = 28", expect: "closed"}
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets WHERE status = 'closed'", expect: 4}
+
+- id: helpdesk.status.reopen_026
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 重新打开工单《手机无法收取企业邮件》。
+  start_url: /tickets
+  max_turns: 10
+  tags: [form, pagination]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/15(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status, resolution FROM tickets WHERE id = 15", expect: [["open", ""]]}
+
+- id: helpdesk.status.reopen_027
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 重新打开工单《门禁卡失效》。
+  start_url: /tickets
+  max_turns: 10
+  tags: [form, pagination]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/20(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status, resolution FROM tickets WHERE id = 20", expect: [["open", ""]]}
+
+- id: helpdesk.status.reopen_028
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 重新打开工单《申请堡垒机账号》。
+  start_url: /tickets
+  max_turns: 10
+  tags: [form, pagination]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/33(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status, resolution FROM tickets WHERE id = 33", expect: [["open", ""]]}
+
+- id: helpdesk.comment.reply_029
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 在工单《邮箱无法登录》里回复：请尝试在网页端重置密码。
+  start_url: /tickets
+  max_turns: 10
+  tags: [form]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/1(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT author, internal FROM comments WHERE ticket_id = 1 AND body = \"请尝试在网页端重置密码。\"", expect: [["王磊", 0]]}
+
+- id: helpdesk.comment.reply_030
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 在工单《共享盘访问很慢》里回复：已提交网络组排查。
+  start_url: /tickets
+  max_turns: 10
+  tags: [form]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/7(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT author, internal FROM comments WHERE ticket_id = 7 AND body = \"已提交网络组排查。\"", expect: [["王磊", 0]]}
+
+- id: helpdesk.comment.reply_031
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 在工单《键盘按键失灵》里回复：备用键盘已放到前台，请领取。
+  start_url: /tickets
+  max_turns: 10
+  tags: [form]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/13(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT author, internal FROM comments WHERE ticket_id = 13 AND body = \"备用键盘已放到前台，请领取。\"", expect: [["王磊", 0]]}
+
+- id: helpdesk.comment.reply_032
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 在工单《申请外网白名单》里回复：请提供供应商接口的域名。
+  start_url: /tickets
+  max_turns: 10
+  tags: [form]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/24(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT author, internal FROM comments WHERE ticket_id = 24 AND body = \"请提供供应商接口的域名。\"", expect: [["王磊", 0]]}
+
+- id: helpdesk.comment.note_033
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 给工单《VPN 频繁断线》加一条仅内部可见的备注：用户家里是电信宽带。
+  start_url: /tickets
+  max_turns: 10
+  tags: [form, checkbox]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/4(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT internal FROM comments WHERE ticket_id = 4 AND body = \"用户家里是电信宽带。\"", expect: 1}
+
+- id: helpdesk.comment.note_034
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 给工单《报表系统导出报错》加一条仅内部可见的备注：报错只出现在月度报表。
+  start_url: /tickets
+  max_turns: 10
+  tags: [form, checkbox]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/10(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT internal FROM comments WHERE ticket_id = 10 AND body = \"报错只出现在月度报表。\"", expect: 1}
+
+- id: helpdesk.comment.note_035
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 给工单《考勤系统数据不同步》加一条仅内部可见的备注：已联系考勤厂商。
+  start_url: /tickets
+  max_turns: 10
+  tags: [form, checkbox]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/26(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT internal FROM comments WHERE ticket_id = 26 AND body = \"已联系考勤厂商。\"", expect: 1}
+
+- id: helpdesk.create.ticket_036
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 替冯雪提交一张工单：标题“打印机缺墨”，分类“硬件”，优先级“低”。
+  start_url: /tickets
+  max_turns: 10
+  tags: [form, select]
+  milestones:
+    - id: open_new
+      check: {type: url_match, pattern: "^/tickets/new"}
+  checks:
+    - {type: sql, query: "SELECT requester, category, priority, status FROM tickets WHERE title = \"打印机缺墨\"", expect: [["冯雪", "硬件", "low", "open"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets", expect: 37}
+
+- id: helpdesk.create.ticket_037
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 替高翔提交一张工单：标题“申请 CRM 管理员权限”，分类“权限”，优先级“高”。
+  start_url: /tickets
+  max_turns: 10
+  tags: [form, select]
+  milestones:
+    - id: open_new
+      check: {type: url_match, pattern: "^/tickets/new"}
+  checks:
+    - {type: sql, query: "SELECT requester, category, priority, status FROM tickets WHERE title = \"申请 CRM 管理员权限\"", expect: [["高翔", "权限", "high", "open"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets", expect: 37}
+
+- id: helpdesk.create.ticket_038
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 替杨帆提交一张工单：标题“网盘容量不足”，分类“软件”，优先级“普通”。
+  start_url: /tickets
+  max_turns: 10
+  tags: [form, select]
+  milestones:
+    - id: open_new
+      check: {type: url_match, pattern: "^/tickets/new"}
+  checks:
+    - {type: sql, query: "SELECT requester, category, priority, status FROM tickets WHERE title = \"网盘容量不足\"", expect: [["杨帆", "软件", "normal", "open"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets", expect: 37}
+
+- id: helpdesk.create.ticket_039
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 替行政部提交一张工单：标题“前台电话坏了”，分类“硬件”，优先级“紧急”。
+  start_url: /tickets
+  max_turns: 10
+  tags: [form, select]
+  milestones:
+    - id: open_new
+      check: {type: url_match, pattern: "^/tickets/new"}
+  checks:
+    - {type: sql, query: "SELECT requester, category, priority, status FROM tickets WHERE title = \"前台电话坏了\"", expect: [["行政部", "硬件", "urgent", "open"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets", expect: 37}
+
+- id: helpdesk.bulk.assign_040
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 把所有还没指派的紧急工单都指派给张伟。
+  start_url: /tickets
+  max_turns: 14
+  tags: [filter, checkbox, bulk, reasoning]
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets WHERE assignee = '' AND priority = 'urgent'", expect: 0}
+    - {type: sql, query: "SELECT DISTINCT assignee FROM tickets WHERE id IN (8, 21)", expect: "张伟"}
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets WHERE assignee = ''", expect: 9}
+
+- id: helpdesk.bulk.assign_041
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 把所有还没指派、标题里带“权限”的工单都指派给陈静。
+  start_url: /tickets
+  max_turns: 14
+  tags: [filter, checkbox, bulk, reasoning]
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets WHERE assignee = '' AND title LIKE '%权限%'", expect: 0}
+    - {type: sql, query: "SELECT DISTINCT assignee FROM tickets WHERE id IN (12, 27)", expect: "陈静"}
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets WHERE assignee = ''", expect: 9}
+
+- id: helpdesk.bulk.assign_042
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 人事部提交的、还没指派的工单都指派给李娜。
+  start_url: /tickets
+  max_turns: 14
+  tags: [filter, checkbox, bulk, reasoning]
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets WHERE assignee = '' AND requester = '人事部'", expect: 0}
+    - {type: sql, query: "SELECT DISTINCT assignee FROM tickets WHERE id IN (8, 29)", expect: "李娜"}
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets WHERE assignee = ''", expect: 9}
+
+- id: helpdesk.bulk.close_043
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 关闭所有已解决的工单。
+  start_url: /tickets
+  max_turns: 14
+  tags: [filter, checkbox, bulk, modal]
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets WHERE status = 'resolved'", expect: 0}
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets WHERE status = 'closed'", expect: 9}
+
+- id: helpdesk.bulk.close_044
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 关闭张伟名下所有已解决的工单。
+  start_url: /tickets
+  max_turns: 14
+  tags: [filter, checkbox, bulk, modal]
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets WHERE status = 'resolved' AND assignee = '张伟'", expect: 0}
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets WHERE status = 'closed'", expect: 5}
+
+- id: helpdesk.bulk.close_045
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 关闭所有优先级为“低”且已解决的工单。
+  start_url: /tickets
+  max_turns: 14
+  tags: [filter, checkbox, bulk, modal]
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets WHERE status = 'resolved' AND priority = 'low'", expect: 0}
+    - {type: sql, query: "SELECT COUNT(*) FROM tickets WHERE status = 'closed'", expect: 6}
+
+- id: helpdesk.approval.approve_046
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 同意孙悦的请假申请。
+  start_url: /approvals
+  max_turns: 10
+  tags: [modal]
+  milestones:
+    - id: open_approval
+      check: {type: url_match, pattern: "^/approvals/1(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status FROM approvals WHERE id = 1", expect: "approved"}
+    - {type: sql, query: "SELECT COUNT(*) FROM approvals WHERE status = 'pending'", expect: 9}
+
+- id: helpdesk.approval.approve_047
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 同意林静的部门团建餐费报销。
+  start_url: /approvals
+  max_turns: 10
+  tags: [modal]
+  milestones:
+    - id: open_approval
+      check: {type: url_match, pattern: "^/approvals/4(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status FROM approvals WHERE id = 4", expect: "approved"}
+    - {type: sql, query: "SELECT COUNT(*) FROM approvals WHERE status = 'pending'", expect: 9}
+
+- id: helpdesk.approval.approve_048
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 同意陈晨的请假申请。
+  start_url: /approvals
+  max_turns: 10
+  tags: [modal]
+  milestones:
+    - id: open_approval
+      check: {type: url_match, pattern: "^/approvals/8(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status FROM approvals WHERE id = 8", expect: "approved"}
+    - {type: sql, query: "SELECT COUNT(*) FROM approvals WHERE status = 'pending'", expect: 9}
+
+- id: helpdesk.approval.approve_049
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 同意张伟的显示器采购申请。
+  start_url: /approvals
+  max_turns: 10
+  tags: [modal]
+  milestones:
+    - id: open_approval
+      check: {type: url_match, pattern: "^/approvals/3(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status FROM approvals WHERE id = 3", expect: "approved"}
+    - {type: sql, query: "SELECT COUNT(*) FROM approvals WHERE status = 'pending'", expect: 9}
+
+- id: helpdesk.approval.reject_050
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 驳回周涛的打车费报销，原因写“请附上行程单”。
+  start_url: /approvals
+  max_turns: 10
+  tags: [modal, form]
+  milestones:
+    - id: open_approval
+      check: {type: url_match, pattern: "^/approvals/9(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status, comment FROM approvals WHERE id = 9", expect: [["rejected", "请附上行程单"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM approvals WHERE status = 'pending'", expect: 9}
+
+- id: helpdesk.approval.reject_051
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 驳回高翔的出差住宿费报销，原因写“超出住宿标准”。
+  start_url: /approvals
+  max_turns: 10
+  tags: [modal, form]
+  milestones:
+    - id: open_approval
+      check: {type: url_match, pattern: "^/approvals/6(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status, comment FROM approvals WHERE id = 6", expect: [["rejected", "超出住宿标准"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM approvals WHERE status = 'pending'", expect: 9}
+
+- id: helpdesk.approval.reject_052
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 驳回刘洋的交换机采购申请，原因写“请走年度采购流程”。
+  start_url: /approvals
+  max_turns: 10
+  tags: [modal, form]
+  milestones:
+    - id: open_approval
+      check: {type: url_match, pattern: "^/approvals/10(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT status, comment FROM approvals WHERE id = 10", expect: [["rejected", "请走年度采购流程"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM approvals WHERE status = 'pending'", expect: 9}
+
+- id: helpdesk.approval.policy_053
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 同意所有金额不超过 500 元的待审批报销单。
+  start_url: /approvals
+  max_turns: 16
+  tags: [modal, multi-step, reasoning]
+  checks:
+    - {type: sql, query: "SELECT DISTINCT status FROM approvals WHERE id IN (4, 9)", expect: "approved"}
+    - {type: sql, query: "SELECT COUNT(*) FROM approvals WHERE status = 'pending'", expect: 8}
+
+- id: helpdesk.approval.policy_054
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 同意所有请假天数不超过 2 天的请假申请。
+  start_url: /approvals
+  max_turns: 16
+  tags: [modal, multi-step, reasoning]
+  checks:
+    - {type: sql, query: "SELECT DISTINCT status FROM approvals WHERE id IN (1, 8)", expect: "approved"}
+    - {type: sql, query: "SELECT COUNT(*) FROM approvals WHERE status = 'pending'", expect: 8}
+
+- id: helpdesk.approval.policy_055
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 同意 IT 部提交的所有待审批申请。
+  start_url: /approvals
+  max_turns: 16
+  tags: [modal, multi-step, reasoning]
+  checks:
+    - {type: sql, query: "SELECT DISTINCT status FROM approvals WHERE id IN (3, 10)", expect: "approved"}
+    - {type: sql, query: "SELECT COUNT(*) FROM approvals WHERE status = 'pending'", expect: 8}
+
+- id: helpdesk.info.count_056
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 现在还有多少张紧急工单没有解决（待处理或处理中）？
+  start_url: /tickets
+  max_turns: 12
+  tags: [info, filter, reasoning]
+  checks:
+    - {type: answer, expect: 4, mode: number}
+    - {type: sql, query: "SELECT COUNT(*) FROM comments", expect: 7}
+
+- id: helpdesk.info.count_057
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 刘洋名下处理中的工单有几张？
+  start_url: /tickets
+  max_turns: 12
+  tags: [info, filter, reasoning]
+  checks:
+    - {type: answer, expect: 1, mode: number}
+    - {type: sql, query: "SELECT COUNT(*) FROM comments", expect: 7}
+
+- id: helpdesk.info.count_058
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 还没指派处理人的工单一共有多少张？
+  start_url: /tickets
+  max_turns: 12
+  tags: [info, filter, reasoning]
+  checks:
+    - {type: answer, expect: 11, mode: number}
+    - {type: sql, query: "SELECT COUNT(*) FROM comments", expect: 7}
+
+- id: helpdesk.info.count_059
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 待我审批的报销单一共多少钱？
+  start_url: /approvals
+  max_turns: 12
+  tags: [info, filter, reasoning]
+  checks:
+    - {type: answer, expect: 3710, mode: number}
+    - {type: sql, query: "SELECT COUNT(*) FROM comments", expect: 7}
+
+- id: helpdesk.info.lookup_060
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 工单 T-1023 是谁提交的？
+  start_url: /tickets
+  max_turns: 10
+  tags: [info]
+  checks:
+    - {type: answer, expect: "蒋文", mode: contains}
+
+- id: helpdesk.info.lookup_061
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 工单《VPN 频繁断线》里，提交人最后补充了什么情况？
+  start_url: /tickets
+  max_turns: 10
+  tags: [info]
+  checks:
+    - {type: answer, expect: "换了网络", mode: contains}
+
+- id: helpdesk.info.lookup_062
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 黄磊的请假申请请了几天？
+  start_url: /approvals
+  max_turns: 10
+  tags: [info]
+  checks:
+    - {type: answer, expect: 5, mode: number}
+
+- id: helpdesk.info.lookup_063
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 被驳回的那张报销单是谁申请的？
+  start_url: /approvals
+  max_turns: 10
+  tags: [info]
+  checks:
+    - {type: answer, expect: "杨帆", mode: contains}
+
+- id: helpdesk.multi.reply_resolve_064
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 在工单《键盘按键失灵》里回复“已为你更换新键盘。”，然后把工单标记为已解决，解决说明写“更换键盘”。
+  start_url: /tickets
+  max_turns: 14
+  tags: [form, modal, multi-step]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/13(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM comments WHERE ticket_id = 13 AND body = \"已为你更换新键盘。\" AND internal = 0", expect: 1}
+    - {type: sql, query: "SELECT status, resolution FROM tickets WHERE id = 13", expect: [["resolved", "更换键盘"]]}
+
+- id: helpdesk.multi.reply_resolve_065
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 在工单《邮箱无法登录》里回复“密码已重置，请查收短信。”，然后把工单标记为已解决，解决说明写“重置密码”。
+  start_url: /tickets
+  max_turns: 14
+  tags: [form, modal, multi-step]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/1(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM comments WHERE ticket_id = 1 AND body = \"密码已重置，请查收短信。\" AND internal = 0", expect: 1}
+    - {type: sql, query: "SELECT status, resolution FROM tickets WHERE id = 1", expect: [["resolved", "重置密码"]]}
+
+- id: helpdesk.multi.reply_resolve_066
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 在工单《扫描仪驱动安装》里回复“驱动已安装完成。”，然后把工单标记为已解决，解决说明写“安装驱动”。
+  start_url: /tickets
+  max_turns: 14
+  tags: [form, modal, multi-step]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/30(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM comments WHERE ticket_id = 30 AND body = \"驱动已安装完成。\" AND internal = 0", expect: 1}
+    - {type: sql, query: "SELECT status, resolution FROM tickets WHERE id = 30", expect: [["resolved", "安装驱动"]]}
+
+- id: helpdesk.multi.find_assign_067
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 找到何俊提交的、还没指派的工单，指派给李娜。
+  start_url: /tickets
+  max_turns: 14
+  tags: [search, pagination, autocomplete, reasoning]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/12(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT assignee, status FROM tickets WHERE id = 12", expect: [["李娜", "open"]]}
+
+- id: helpdesk.multi.find_assign_068
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 宋佳提交的工单里有一张还没指派，把它指派给张薇。
+  start_url: /tickets
+  max_turns: 14
+  tags: [search, pagination, autocomplete, reasoning]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/34(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT assignee, status FROM tickets WHERE id = 34", expect: [["张薇", "open"]]}
+
+- id: helpdesk.multi.find_assign_069
+  app: helpdesk
+  fixture: tpl_helpdesk_v1
+  instruction: 提交人是韩梅的那张工单，指派给刘洋并开始处理。
+  start_url: /tickets
+  max_turns: 14
+  tags: [search, pagination, autocomplete, reasoning]
+  milestones:
+    - id: open_ticket
+      check: {type: url_match, pattern: "^/tickets/18(\\?|$)"}
+  checks:
+    - {type: sql, query: "SELECT assignee, status FROM tickets WHERE id = 18", expect: [["刘洋", "in_progress"]]}

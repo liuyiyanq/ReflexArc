@@ -110,10 +110,12 @@ class AgentLoop:
             except ContextLimitError as e:
                 ep.failure = Failure(category="plan", reason=f"上下文超限：{e}", turn_index=turn)
                 return ""
+            prompt_text = ctx.messages()[-1]["content"][0]["text"]
             ref = self.writer.put_screenshot(obs.screenshot) if obs.screenshot else ""
             decision = await self.policy.decide(ctx, obs, feedback)
             ctx.add_action(decision.text)
             record = PlannerTurn(
+                prompt_text=prompt_text,
                 features=features_of(obs),
                 milestones_before=milestones_of(obs),
                 observation_ref=ref,

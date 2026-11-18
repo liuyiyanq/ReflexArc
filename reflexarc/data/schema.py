@@ -62,6 +62,8 @@ class PlannerTurn(BaseModel):
     raw_action: str | None = None
     exec_call: ExecutorCall | None = None
     verifier: VerifierOutput | None = None
+    # Planner 本回合用户消息的文字部分（任务、反馈、观测），与截图一起可以还原完整输入，用于 SFT
+    prompt_text: str = ""
     # 决策时观测到的页面特征（has_iframe、has_canvas、shadow_root_count、interactive_count）
     features: dict[str, Any] = Field(default_factory=dict)
     # 决策时和执行器返回后各里程碑是否达成，用于把子目标对齐到里程碑

@@ -41,6 +41,8 @@ class TrainConfig:
     threshold: float = 0.5
     # 提示词里是否带执行器自报文字；推理时必须和训练时一致
     prompt_message: bool = True
+    # 只加进训练集的额外样本（如反事实负样本）；属于验证集任务的会被丢掉，验证集与不加时完全相同
+    augment: str = ""
     seed: int = 0
     device: str = "cpu"
     dtype: str = "float32"
@@ -135,6 +137,9 @@ def train(cfg: TrainConfig) -> dict:
     if cfg.max_samples:
         samples = random.Random(cfg.seed).sample(samples, min(cfg.max_samples, len(samples)))
     train_set, val_set = split_by_task(samples, cfg.val_ratio, cfg.seed)
+    if cfg.augment:
+        train_tasks = {s.task_id for s in train_set}
+        train_set += [s for s in read_jsonl(Path(cfg.augment)) if s.task_id in train_tasks]
     dtype = getattr(torch, cfg.dtype)
     model = Verifier(cfg.base_model, cfg.lora_r, cfg.lora_alpha, dtype=dtype).to(cfg.device)
     collate = Collator(cfg.base_model, [Path(p) for p in cfg.shots], cfg.max_pixels, cfg.prompt_message)

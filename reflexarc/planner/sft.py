@@ -134,7 +134,6 @@ def train(cfg: SFTConfig, cards: list[ExecutorCard]) -> dict:
 
 
 def main() -> None:
-    from reflexarc.executors.dom import CARD as DOM
     from reflexarc.executors.jev import CARD as JEV
     from reflexarc.executors.vision import CARD as VISION
 
@@ -142,7 +141,7 @@ def main() -> None:
     ap.add_argument("--config", required=True)
     args = ap.parse_args()
     cfg = SFTConfig(**yaml.safe_load(Path(args.config).read_text()))
-    report = train(cfg, [DOM, JEV, VISION])
+    report = train(cfg, [JEV, VISION])
     print(json.dumps(report, ensure_ascii=False, indent=2))
     if report["last_loss"] is None or not math.isfinite(report["last_loss"]):
         raise SystemExit("没有有效的训练步")

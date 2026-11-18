@@ -50,3 +50,12 @@ class Executor(Protocol):
     card: ExecutorCard
 
     async def run(self, req: ExecRequest, env: EnvHandle) -> ExecResult: ...
+
+
+def add_cost(a: Cost, b: Cost) -> Cost:
+    return Cost(
+        api_usd=a.api_usd + b.api_usd,
+        input_tokens=a.input_tokens + b.input_tokens,
+        output_tokens=a.output_tokens + b.output_tokens,
+        gpu_s=a.gpu_s + b.gpu_s,
+    )

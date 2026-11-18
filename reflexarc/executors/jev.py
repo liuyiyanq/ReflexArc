@@ -1,8 +1,8 @@
 """jev 执行器：TypeSafe 的 Jev（System One）做“操作 + 控件编号”决策，文本小模型只负责生成要输入的文字和结论。
 
-每一步把子目标、历史、页面文本作为 state，在同一个请求里问两个 Choice：下一步做什么操作、操作哪个控件；
+每一步把子目标、历史、页面文本作为 state，用一个 Choice 从“操作:控件编号”的候选里选下一步，或者选完成；
 下拉框的选项也用 Choice 选。Jev 不生成文字，所以需要输入文字、写结论时调用文本小模型（jev_text 角色）。
-页面快照和动作执行与 dom 执行器相同，两者动作空间一致。
+页面快照和动作执行见 executors/page.py。
 """
 
 import json
@@ -13,9 +13,9 @@ from playwright.async_api import Page, async_playwright
 from typesafe_sdk import Choice
 
 from reflexarc.data.schema import Cost, PrimitiveStep
-from reflexarc.executors.base import ExecRequest, ExecResult, ExecutorCard
-from reflexarc.executors.dom import SNAPSHOT_JS, act, add_cost
+from reflexarc.executors.base import ExecRequest, ExecResult, ExecutorCard, add_cost
 from reflexarc.executors.gateway import Gateway
+from reflexarc.executors.page import SNAPSHOT_JS, act, evaluate_settled
 from reflexarc.rollout.env_client import EnvHandle
 
 # 单次请求里控件选项的上限：64k 上下文足够，控件太多时只保留前面的
@@ -58,7 +58,7 @@ class JevExecutor:
         steps: list[PrimitiveStep] = []
         cost = Cost()
         for _ in range(req.max_steps):
-            snap = await page.evaluate(SNAPSHOT_JS)
+            snap = await evaluate_settled(page, SNAPSHOT_JS)
             controls = {str(e["i"]): e for e in snap["elements"][:MAX_CONTROLS]}
             options = candidate_actions(controls)
             start = time.monotonic()
@@ -127,7 +127,8 @@ class JevExecutor:
 
 async def page_effect(page: Page, before: dict[str, Any]) -> str:
     """动作的效果：页面有没有变化。重复点一个没有效果的控件是 Jev 最常见的卡住方式。"""
-    after = await page.evaluate("[location.pathname + location.search, document.body.innerText.slice(0, 2500)]")
+    js = "[location.pathname + location.search, document.body.innerText.slice(0, 2500)]"
+    after = await evaluate_settled(page, js)
     if after[0] != before["url"]:
         return f"成功，页面跳转到 {after[0]}"
     if after[1] != before["text"]:

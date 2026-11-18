@@ -6,6 +6,8 @@ import (
 
 	"github.com/pkg/errors"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/liuyiyanq/ReflexArc/envd/internal/instance"
 )
 
 // Config 是 envd 的配置文件；相对路径以 envd 启动时的工作目录为准（通常是仓库根目录）.
@@ -58,5 +60,26 @@ func loadConfig(path string) (*Config, error) {
 			cfg.Pools[i].AppPort = "8000"
 		}
 	}
+	if err := checkRedisDBs(cfg.Pools, instance.MaxRedisDB); err != nil {
+		return nil, err
+	}
 	return &cfg, nil
+}
+
+// checkRedisDBs 校验各池占用的 Redis db 区间（base+1..base+max_size）不越界、互不重叠.
+func checkRedisDBs(pools []PoolConfig, maxDB int) error {
+	owner := map[int]string{}
+	for _, pc := range pools {
+		lo, hi := pc.RedisDBBase+1, pc.RedisDBBase+pc.MaxSize
+		if pc.RedisDBBase < 0 || hi > maxDB {
+			return errors.Errorf("pool %s: redis db %d..%d out of range 1..%d", pc.Name, lo, hi, maxDB)
+		}
+		for db := lo; db <= hi; db++ {
+			if other, ok := owner[db]; ok {
+				return errors.Errorf("pool %s: redis db %d overlaps pool %s", pc.Name, db, other)
+			}
+			owner[db] = pc.Name
+		}
+	}
+	return nil
 }

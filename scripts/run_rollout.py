@@ -36,7 +36,7 @@ async def main() -> None:
     ap.add_argument("--concurrency", type=int, default=8)
     ap.add_argument("--out", default="runs/latest")
     ap.add_argument("--envd", default="127.0.0.1:50051")
-    ap.add_argument("--fast", default="dom", choices=["dom", "jev"], help="规则策略里的快执行器")
+    ap.add_argument("--fast", default="jev", choices=["jev", "dom"], help="快执行器；dom 已废弃，只在 Jev 不可用时兜底")
     ap.add_argument("--metrics-port", type=int, default=9465, help="Prometheus 指标端口，0 表示不开")
     args = ap.parse_args()
 
@@ -44,7 +44,8 @@ async def main() -> None:
     start_metrics(args.metrics_port)
     load_dotenv(ROOT / ".env")
     gw = Gateway(GatewayConfig.load(ROOT / "configs" / "models.yaml"))
-    executors = {"dom": DomExecutor(gw), "jev": JevExecutor(gw), "vision": VisionExecutor(gw)}
+    fast = JevExecutor(gw) if args.fast == "jev" else DomExecutor(gw)
+    executors = {args.fast: fast, "vision": VisionExecutor(gw)}
     policy = TeacherPolicy(gw) if args.policy == "teacher" else RuleRouter(args.policy, fast=args.fast)
     tasks = [t for t in load_tasks().values() if not args.tasks or any(t.id.startswith(p) for p in args.tasks)]
     jobs = [(t, s) for s in args.seeds for t in sorted(tasks, key=lambda t: t.id)]

@@ -19,8 +19,7 @@ from playwright.async_api import async_playwright
 
 from reflexarc.data.schema import Cost, PrimitiveStep
 from reflexarc.env.v1 import env_pb2 as pb
-from reflexarc.executors.base import ExecRequest, ExecResult, ExecutorCard
-from reflexarc.executors.dom import add_cost
+from reflexarc.executors.base import ExecRequest, ExecResult, ExecutorCard, add_cost
 from reflexarc.executors.gateway import Gateway
 from reflexarc.rollout.env_client import EnvHandle
 
@@ -70,7 +69,7 @@ Action: 下面动作之一
 
 CARD = ExecutorCard(
     name="vision",
-    description="看截图按坐标点击、输入、滚动；能处理 iframe、Canvas 图表和 Shadow DOM 组件，但比 dom 慢、贵",
+    description="看截图按坐标点击、输入、滚动；能处理 iframe、Canvas 图表和 Shadow DOM 组件，但比 jev 慢、贵",
     est_step_latency_s=3.0,
     est_step_cost_usd=0.0003,
 )

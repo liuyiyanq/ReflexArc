@@ -72,9 +72,9 @@ class FakeExecutor:
         return self.results.pop(0) if self.results else ExecResult(status="claimed_done", message="完成")
 
 
-def make_loop(tmp_path: Path, client, dom_results, vision_results, policy=None):
+def make_loop(tmp_path: Path, client, fast_results, vision_results, policy=None):
     gw = Gateway(GatewayConfig(platforms={}, roles={}))
-    executors = {"dom": FakeExecutor("dom", dom_results), "vision": FakeExecutor("vision", vision_results)}
+    executors = {"jev": FakeExecutor("jev", fast_results), "vision": FakeExecutor("vision", vision_results)}
     loop = AgentLoop(
         client,
         policy or RuleRouter("rule"),
@@ -91,25 +91,25 @@ def done(msg="完成", usd=0.001):
 
 
 @pytest.mark.parametrize(
-    "features, dom_results, vision_results, want_calls, want_failure",
+    "features, fast_results, vision_results, want_calls, want_failure",
     [
-        (pb.PageFeatures(), [done()], [], ["dom"], None),
+        (pb.PageFeatures(), [done()], [], ["jev"], None),
         (pb.PageFeatures(has_canvas=True), [], [done()], ["vision"], None),
-        (pb.PageFeatures(), [ExecResult(status="step_limit")], [done()], ["dom", "vision"], None),
+        (pb.PageFeatures(), [ExecResult(status="step_limit")], [done()], ["jev", "vision"], None),
         (
             pb.PageFeatures(),
             [ExecResult(status="gave_up")],
             [ExecResult(status="step_limit")],
-            ["dom", "vision"],
+            ["jev", "vision"],
             "plan",
         ),
-        (pb.PageFeatures(), [ExecResult(status="error", error_code="env_lost")], [], ["dom"], "env"),
+        (pb.PageFeatures(), [ExecResult(status="error", error_code="env_lost")], [], ["jev"], "env"),
     ],
 )
-def test_rule_router_episode(tmp_path, features, dom_results, vision_results, want_calls, want_failure) -> None:
+def test_rule_router_episode(tmp_path, features, fast_results, vision_results, want_calls, want_failure) -> None:
     # 假环境的判定结果与场景一致：执行器没完成时 Verify 也不会成功
     client = FakeClient(features=features, success=want_failure is None)
-    loop, executors = make_loop(tmp_path, client, dom_results, vision_results)
+    loop, executors = make_loop(tmp_path, client, fast_results, vision_results)
     ep = asyncio.run(loop.run(TASK, seed=3))
     calls = [t.exec_call.executor for t in ep.turns if t.exec_call]
     assert calls == want_calls
@@ -130,7 +130,7 @@ def test_invalid_output_recorded(tmp_path) -> None:
         def __init__(self) -> None:
             self.outputs = [
                 "先看看页面",
-                '{"action":"dispatch","executor":"dom","subgoal":"发货"}',
+                '{"action":"dispatch","executor":"jev","subgoal":"发货"}',
                 '{"action":"finish"}',
             ]
 
@@ -141,7 +141,7 @@ def test_invalid_output_recorded(tmp_path) -> None:
     ep = asyncio.run(loop.run(TASK, seed=1))
     assert ep.success
     assert ep.turns[0].raw_action == "先看看页面" and ep.turns[0].action is None
-    assert ep.turns[1].action["executor"] == "dom"
+    assert ep.turns[1].action["executor"] == "jev"
     assert ep.turns[2].action == {"action": "finish", "answer": ""}
     assert episode_cost(ep).api_usd == pytest.approx(0.007)
 
@@ -166,7 +166,7 @@ def test_run_batch_concurrency(tmp_path) -> None:
 
 
 @pytest.mark.parametrize(
-    "mode, features, want", [("fast", pb.PageFeatures(has_iframe=True), "dom"), ("vision", pb.PageFeatures(), "vision")]
+    "mode, features, want", [("fast", pb.PageFeatures(has_iframe=True), "jev"), ("vision", pb.PageFeatures(), "vision")]
 )
 def test_baseline_modes(tmp_path, mode, features, want) -> None:
     loop, _ = make_loop(tmp_path, FakeClient(features=features), [], [], policy=RuleRouter(mode))

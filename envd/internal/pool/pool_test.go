@@ -151,6 +151,7 @@ func TestPool_StateMachine(t *testing.T) {
 		l2, err := p.Acquire(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, 2, l2.Slot.ID)
+		assert.Equal(t, 1, l2.Slot.Index, "补位实例复用被剔除实例的槽位号")
 		b.mu.Lock()
 		assert.Equal(t, 3, b.recycled)
 		b.mu.Unlock()
@@ -172,6 +173,10 @@ func TestPool_StateMachine(t *testing.T) {
 		b := newFake()
 		b.failCreate = func(id int) bool { return id == 1 }
 		p := newPool(t, Config{MinIdle: 1, MaxSize: 1}, b)
+		time.Sleep(500 * time.Millisecond)
+		b.mu.Lock()
+		assert.Equal(t, 1, b.created, "退避期间不新建")
+		b.mu.Unlock()
 		eventually(t, func() bool { return countState(p, StateIdle) == 1 }, "第二个实例就绪")
 		assert.True(t, b.isDestroyed(1))
 		assert.Equal(t, int64(1), p.Stats().Quarantined)
@@ -323,6 +328,24 @@ func TestPool_Acquire(t *testing.T) {
 		}
 		assert.LessOrEqual(t, total, 3, "实例总数不超过 MaxSize")
 	})
+}
+
+func Test_createBackoff(t *testing.T) {
+	tests := []struct {
+		name string
+		n    int
+		want time.Duration
+	}{
+		{name: "第一次失败", n: 1, want: time.Second},
+		{name: "逐次翻倍", n: 3, want: 4 * time.Second},
+		{name: "封顶 30s", n: 6, want: 30 * time.Second},
+		{name: "次数很大不溢出", n: 100, want: 30 * time.Second},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, createBackoff(tt.n))
+		})
+	}
 }
 
 func TestPool_Close(t *testing.T) {

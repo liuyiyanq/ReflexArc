@@ -1,6 +1,6 @@
 """VER-05：训练路由小模型，输出交叉拟合的 AUC 和每个任务的分数，再作为路由策略实际跑一遍。
 
-uv run python scripts/router_baseline.py fit runs/bench-m3-attr/fast --out runs/router
+uv run python scripts/router_baseline.py fit runs/bench-jev/fast --out runs/router
 uv run python scripts/router_baseline.py run runs/router/scores.json --tau 0.5 --out runs/bench-router
 """
 
@@ -11,12 +11,13 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from reflexarc.data.splits import SPLITS, Manifest
 from reflexarc.data.tasks import load_tasks
 from reflexarc.data.writer import TrajectoryWriter, read_episodes
 from reflexarc.eval.benchmark import render_markdown, summarize
 from reflexarc.eval.router_model import cross_fit, samples_from
-from reflexarc.executors.dom import DomExecutor
 from reflexarc.executors.gateway import Gateway, GatewayConfig
+from reflexarc.executors.jev import JevExecutor
 from reflexarc.executors.vision import VisionExecutor
 from reflexarc.obs import setup_logging
 from reflexarc.rollout.env_client import EnvClient
@@ -29,7 +30,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def fit(args) -> None:
     tasks = load_tasks()
-    episodes = [ep for r in args.runs for ep in read_episodes(Path(r))]
+    split_of = Manifest.load().task_splits(tasks)
+    episodes = [ep for r in args.runs for ep in read_episodes(Path(r)) if split_of.get(ep.task_id) in args.splits]
     samples = samples_from(episodes, tasks)
     scores, auc = cross_fit(samples)
     out = Path(args.out)
@@ -50,7 +52,7 @@ async def run(args) -> None:
     data = json.loads(Path(args.scores).read_text())
     tasks = load_tasks()
     gw = Gateway(GatewayConfig.load(ROOT / "configs" / "models.yaml"))
-    executors = {"dom": DomExecutor(gw), "vision": VisionExecutor(gw)}
+    executors = {"jev": JevExecutor(gw), "vision": VisionExecutor(gw)}
     policy = ScoredRouter(scores=data["by_instruction"], tau=args.tau)
     out = Path(args.out)
     jobs = [(tasks[k], 0) for k in sorted(tasks) if k in data["by_task"]]
@@ -71,6 +73,7 @@ def main() -> None:
     f = sub.add_parser("fit")
     f.add_argument("runs", nargs="+")
     f.add_argument("--out", required=True)
+    f.add_argument("--splits", nargs="+", choices=SPLITS, default=["train", "val", "test"], help="只用这些集合的任务")
     r = sub.add_parser("run")
     r.add_argument("scores")
     r.add_argument("--tau", type=float, default=0.5)

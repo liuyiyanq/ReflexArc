@@ -39,6 +39,8 @@ class TrainConfig:
     hard_negative_upsample: int = 3
     val_ratio: float = 0.2
     threshold: float = 0.5
+    # 提示词里是否带执行器自报文字；推理时必须和训练时一致
+    prompt_message: bool = True
     seed: int = 0
     device: str = "cpu"
     dtype: str = "float32"
@@ -135,7 +137,7 @@ def train(cfg: TrainConfig) -> dict:
     train_set, val_set = split_by_task(samples, cfg.val_ratio, cfg.seed)
     dtype = getattr(torch, cfg.dtype)
     model = Verifier(cfg.base_model, cfg.lora_r, cfg.lora_alpha, dtype=dtype).to(cfg.device)
-    collate = Collator(cfg.base_model, [Path(p) for p in cfg.shots], cfg.max_pixels)
+    collate = Collator(cfg.base_model, [Path(p) for p in cfg.shots], cfg.max_pixels, cfg.prompt_message)
 
     # 重点负样本（执行器报完成而环境判定未完成）上采样；正负不均衡用 pos_weight 加权
     pool = [s for s in train_set for _ in range(cfg.hard_negative_upsample if s.hard_negative else 1)]

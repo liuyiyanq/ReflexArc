@@ -17,8 +17,18 @@ from reflexarc.verifier.labels import VerifierSample
 PROMPT = """判断网页自动化执行器是否完成了子目标。
 任务：{instruction}
 子目标：{subgoal}
-执行器自报：{status}，{message}
+执行器自报：{status}{message}
 第一张图是执行前的页面，第二张图是执行后的页面。"""
+
+
+def build_prompt(s: VerifierSample, with_message: bool = True) -> str:
+    """with_message=False 时只给执行器状态，不给自报文字。
+
+    自报文字常和页面上的成功提示条一起把模型带偏，去掉后逼模型核对截图里的字段。
+    """
+    message = f"，{s.message[:200]}" if with_message else ""
+    return PROMPT.format(instruction=s.instruction, subgoal=s.subgoal, status=s.status, message=message)
+
 
 LORA_TARGETS = r".*language_model.*\.(q_proj|k_proj|v_proj|o_proj)"
 
@@ -57,11 +67,12 @@ class Verifier(nn.Module):
 class Collator:
     """把一批样本转成模型输入：每条样本两张截图（执行前、执行后）加一段文字。"""
 
-    def __init__(self, base_model: str, shot_roots: list[Path], max_pixels: int):
+    def __init__(self, base_model: str, shot_roots: list[Path], max_pixels: int, with_message: bool = True):
         self.processor = AutoProcessor.from_pretrained(base_model)
         self.processor.tokenizer.padding_side = "left"
         self.roots = shot_roots
         self.max_pixels = max_pixels
+        self.with_message = with_message
 
     def image(self, ref: str) -> Image.Image:
         for root in self.roots:
@@ -73,9 +84,7 @@ class Collator:
     def __call__(self, batch: list[VerifierSample]) -> tuple[dict, torch.Tensor]:
         texts, images = [], []
         for s in batch:
-            prompt = PROMPT.format(
-                instruction=s.instruction, subgoal=s.subgoal, status=s.status, message=s.message[:200]
-            )
+            prompt = build_prompt(s, self.with_message)
             msgs = [
                 {"role": "user", "content": [{"type": "image"}, {"type": "image"}, {"type": "text", "text": prompt}]}
             ]

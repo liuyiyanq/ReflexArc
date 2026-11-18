@@ -150,3 +150,15 @@ def test_sft_conversation_and_mask() -> None:
     # 1 2 3 是 “<|im_start|>assistant\n”，9 是 <|im_end|>
     ids = [7, 1, 2, 3, 5, 6, 9, 8, 1, 2, 3, 4, 9]
     assert assistant_mask(ids, [1, 2, 3], 9) == [0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1]
+
+
+@pytest.mark.parametrize("with_message", [True, False])
+def test_build_prompt(with_message: bool) -> None:
+    pytest.importorskip("peft")
+    from reflexarc.verifier.labels import VerifierSample
+    from reflexarc.verifier.model import build_prompt
+
+    s = VerifierSample("i", "e", 0, "t", "改优先级", "改为低", "jev", "claimed_done", "已成功改为低", "a", "b")
+    prompt = build_prompt(s, with_message)
+    assert "执行器自报：claimed_done" in prompt
+    assert ("已成功改为低" in prompt) is with_message

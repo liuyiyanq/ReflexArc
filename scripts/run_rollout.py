@@ -7,7 +7,6 @@
 
 import argparse
 import asyncio
-import logging
 import statistics
 import time
 from pathlib import Path
@@ -19,6 +18,7 @@ from reflexarc.data.writer import TrajectoryWriter
 from reflexarc.executors.dom import DomExecutor
 from reflexarc.executors.gateway import Gateway, GatewayConfig
 from reflexarc.executors.vision import VisionExecutor
+from reflexarc.obs import setup_logging, start_metrics
 from reflexarc.rollout.env_client import EnvClient
 from reflexarc.rollout.loop import AgentLoop, episode_cost
 from reflexarc.rollout.policy import RuleRouter, TeacherPolicy
@@ -35,9 +35,11 @@ async def main() -> None:
     ap.add_argument("--concurrency", type=int, default=8)
     ap.add_argument("--out", default="runs/latest")
     ap.add_argument("--envd", default="127.0.0.1:50051")
+    ap.add_argument("--metrics-port", type=int, default=9465, help="Prometheus 指标端口，0 表示不开")
     args = ap.parse_args()
 
-    logging.basicConfig(level=logging.WARNING)
+    setup_logging()
+    start_metrics(args.metrics_port)
     load_dotenv(ROOT / ".env")
     gw = Gateway(GatewayConfig.load(ROOT / "configs" / "models.yaml"))
     executors = {"dom": DomExecutor(gw), "vision": VisionExecutor(gw)}

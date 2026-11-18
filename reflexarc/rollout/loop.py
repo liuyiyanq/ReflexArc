@@ -11,6 +11,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from reflexarc import obs
 from reflexarc.data.schema import Cost, Episode, ExecutorCall, Failure, PlannerTurn, VerifierOutput
 from reflexarc.data.tasks import TaskSpec
 from reflexarc.data.writer import TrajectoryWriter
@@ -73,6 +74,7 @@ class AgentLoop:
             model_ckpt=self.policy.name,
             success=False,
         )
+        obs.episode_id.set(ep.episode_id)
         start = time.monotonic()
         reset_s = None
         try:
@@ -92,6 +94,9 @@ class AgentLoop:
         if reset_s is not None:
             ep.reward["reset_s"] = reset_s
         self.writer.write(ep)
+        obs.EPISODES.labels(
+            self.policy.name, "success" if ep.success else (ep.failure.category if ep.failure else "fail")
+        ).inc()
         return ep
 
     async def _turns(self, task: TaskSpec, env: EnvHandle, ep: Episode) -> str:

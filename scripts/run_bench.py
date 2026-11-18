@@ -11,6 +11,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from reflexarc.data.splits import SPLITS, Manifest
 from reflexarc.data.tasks import load_tasks
 from reflexarc.data.writer import EPISODES_FILE, TrajectoryWriter, read_episodes
 from reflexarc.eval.benchmark import render_markdown, summarize
@@ -32,6 +33,7 @@ async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--configs", nargs="+", default=["fast", "vision", "rule"], choices=list(CONFIG_NAMES))
     ap.add_argument("--tasks", nargs="*", default=[], help="任务 id 前缀，默认全部")
+    ap.add_argument("--split", choices=SPLITS, help="只跑划分清单（apps/splits.yaml）里这个集合的任务")
     ap.add_argument("--repeats", type=int, default=1)
     ap.add_argument("--vision-role", default="vision", help="视觉执行器使用的模型角色（configs/models.yaml）")
     ap.add_argument("--concurrency", type=int, default=8)
@@ -48,6 +50,9 @@ async def main() -> None:
     load_dotenv(ROOT / ".env")
     out = Path(args.out)
     tasks = {k: t for k, t in load_tasks().items() if not args.tasks or any(k.startswith(p) for p in args.tasks)}
+    if args.split:
+        split_of = Manifest.load().task_splits(tasks)
+        tasks = {k: t for k, t in tasks.items() if split_of.get(k) == args.split}
     jobs = [(tasks[k], seed) for seed in range(args.repeats) for k in sorted(tasks)]
 
     if not args.report_only:
@@ -75,7 +80,7 @@ async def main() -> None:
     summaries = [summarize(CONFIG_NAMES[c], list(read_episodes(out / c)), tasks) for c in args.configs]
     meta = {
         "生成时间": f"{dt.datetime.now():%Y-%m-%d %H:%M}",
-        "任务集": f"{len(tasks)} 个任务 × {args.repeats} 次",
+        "任务集": f"{len(tasks)} 个任务{f'（{args.split}）' if args.split else ''} × {args.repeats} 次",
         "并发": str(args.concurrency),
         "执行器": f"快执行器 = {args.fast}，视觉 = vision（{args.vision_role} 角色），模型见 configs/models.yaml",
     }

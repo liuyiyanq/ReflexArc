@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>{% block title %}{% endblock %} - 企业门户</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <nav class="sidebar">
+    <div class="brand">企业门户</div>
+    {% for href, label in [('/', '首页'), ('/rooms', '会议室'), ('/people', '通讯录'), ('/notices', '公告管理'), ('/settings', '通知设置'), ('/profile', '个人资料')] %}
+    <a href="{{ href }}" class="{{ 'active' if request.url.path == href or (href != '/' and request.url.path.startswith(href)) }}">{{ label }}</a>
+    {% endfor %}
+    <div class="me">当前用户：{{ USER }}</div>
+  </nav>
+  <main>
+    <h1>{{ self.title() }}</h1>
+    {% if msg %}<div class="toast" role="status">{{ msg }}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <div id="confirm-modal" class="modal-mask" hidden>
+    <div class="modal" role="dialog" aria-modal="true"><p id="confirm-text"></p>
+      <div class="modal-actions"><button type="button" class="btn" id="confirm-cancel">取消</button><button type="button" class="btn btn-primary" id="confirm-ok">确定</button></div>
+    </div>
+  </div>
+  <script src="/static/app.js"></script>
+  {% block script %}{% endblock %}
+</body>
+</html>

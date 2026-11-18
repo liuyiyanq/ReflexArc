@@ -44,3 +44,25 @@ pools:
     min_idle: 1
     max_size: 4
     redis_db_base: 40
+  - name: helpdesk
+    fixture: tpl_helpdesk_v1
+    tasks_dir: apps/helpdesk/tasks
+    now: "2026-05-12T09:00:00"
+    image: reflexarc/helpdesk:dev
+    network: reflexarc-dev_default
+    database_url: mysql+pymysql://root:reflexarc@mysql:3306/%s
+    redis_url: redis://redis:6379/%d
+    min_idle: 1
+    max_size: 4
+    redis_db_base: 48
+  - name: portal
+    fixture: tpl_portal_v1
+    tasks_dir: apps/portal/tasks
+    now: "2026-06-08T09:00:00"
+    image: reflexarc/portal:dev
+    network: reflexarc-dev_default
+    database_url: mysql+pymysql://root:reflexarc@mysql:3306/%s
+    redis_url: redis://redis:6379/%d
+    min_idle: 1
+    max_size: 4
+    redis_db_base: 56

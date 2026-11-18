@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}{{ t.id | no }} {{ t.title }}{% endblock %}
+{% block content %}
+<div class="detail">
+  <section class="panel">
+    <dl class="info">
+      <dt>提交人</dt><dd>{{ t.requester }}</dd>
+      <dt>分类</dt><dd>{{ t.category }}</dd>
+      <dt>状态</dt><dd id="status">{{ STATUS[t.status] }}</dd>
+      <dt>处理人</dt><dd id="assignee">{{ t.assignee or '未指派' }}</dd>
+      <dt>创建时间</dt><dd>{{ t.created_at.strftime('%Y-%m-%d %H:%M') }}</dd>
+    </dl>
+    <h2>问题描述</h2><p>{{ t.description }}</p>
+    {% if t.resolution %}<h2>解决说明</h2><p id="resolution">{{ t.resolution }}</p>{% endif %}
+    <h2>评论</h2>
+    <ul class="comments">
+      {% for c in comments %}
+      <li class="{{ 'internal' if c.internal }}"><b>{{ c.author }}</b>{% if c.internal %}<span class="tag">内部备注</span>{% endif %}
+        <span class="time">{{ c.created_at.strftime('%m-%d %H:%M') }}</span><p>{{ c.body }}</p></li>
+      {% else %}<li class="empty">还没有评论</li>{% endfor %}
+    </ul>
+    <form class="reply" method="post" action="/tickets/{{ t.id }}/comments">
+      <textarea name="body" rows="3" placeholder="写下回复" aria-label="回复内容"></textarea>
+      <label><input type="checkbox" name="internal" value="1"> 仅内部可见</label>
+      <button class="btn btn-primary" type="submit">发布评论</button>
+    </form>
+  </section>
+  <aside class="panel side">
+    <h2>处理</h2>
+    {% if t.status != 'closed' %}
+    <form class="assign" method="post" action="/tickets/{{ t.id }}/assign">
+      <label for="assignee-input">指派给</label>
+      <div class="combo" data-agents='{{ AGENTS | tojson }}'>
+        <input id="assignee-input" placeholder="输入姓名搜索" autocomplete="off">
+        <input type="hidden" name="assignee" class="combo-value">
+        <div class="combo-list" hidden></div>
+      </div>
+      <button class="btn" type="submit">指派</button>
+    </form>
+    {% endif %}
+    <form class="priority" method="post" action="/tickets/{{ t.id }}/priority">
+      <label for="priority">优先级</label>
+      <select id="priority" name="priority">{% for k, v in PRIORITY.items() %}<option value="{{ k }}" {{ 'selected' if t.priority == k }}>{{ v }}</option>{% endfor %}</select>
+      <button class="btn" type="submit">保存优先级</button>
+    </form>
+    <div class="status-actions">
+      {% if t.status == 'open' %}
+      <form method="post" action="/tickets/{{ t.id }}/status"><input type="hidden" name="action" value="start"><button class="btn" type="submit">开始处理</button></form>
+      {% endif %}
+      {% if t.status in ('open', 'in_progress') %}
+      <button class="btn btn-primary" type="button" data-open="resolve-modal">标记解决</button>
+      {% endif %}
+      {% if t.status != 'closed' %}
+      <form method="post" action="/tickets/{{ t.id }}/status" data-confirm="确定关闭工单 {{ t.id | no }} 吗？"><input type="hidden" name="action" value="close"><button class="btn danger" type="submit">关闭工单</button></form>
+      {% endif %}
+      {% if t.status in ('resolved', 'closed') %}
+      <form method="post" action="/tickets/{{ t.id }}/status"><input type="hidden" name="action" value="reopen"><button class="btn" type="submit">重新打开</button></form>
+      {% endif %}
+    </div>
+  </aside>
+</div>
+<div id="resolve-modal" class="modal-mask" hidden>
+  <form class="modal" role="dialog" aria-modal="true" method="post" action="/tickets/{{ t.id }}/status">
+    <input type="hidden" name="action" value="resolve">
+    <label for="resolution-input">解决说明</label>
+    <textarea id="resolution-input" name="resolution" rows="3"></textarea>
+    <div class="modal-actions"><button type="button" class="btn" data-close>取消</button><button type="submit" class="btn btn-primary">确认解决</button></div>
+  </form>
+</div>
+{% endblock %}

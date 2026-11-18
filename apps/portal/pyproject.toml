@@ -1,0 +1,30 @@
+[project]
+name = "portal"
+version = "0.1.0"
+description = "ReflexArc 自建测试应用：企业门户（预订网格、通讯录、iframe 公告、Canvas 图表、封闭 Shadow DOM 设置）"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.163.1",
+    "jinja2>=3.1.6",
+    "pymysql>=1.2.4",
+    "python-multipart>=0.0.34",
+    "sqlalchemy>=2.1.9",
+    "uvicorn>=0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "playwright>=1.65.2",
+    "pytest>=9.2.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.8,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,696 @@
+# 企业门户任务：训练中不使用，作为没见过的应用测试泛化。当前用户林晓（行政部）。fixture 时间基准 2026-06-08（周一）。
+
+- id: portal.room.book_001
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 帮我预订 6 月 9 日 11:00 的 B 会议室，开 1 小时，会议主题“项目同步”。
+  start_url: /rooms
+  max_turns: 10
+  tags: [grid, modal, form]
+  milestones:
+    - id: open_day
+      check: {type: url_match, pattern: "^/rooms\\?.*day="}
+  checks:
+    - {type: sql, query: "SELECT room, day, start_hour, hours, owner FROM bookings WHERE title = \"项目同步\"", expect: [["B 会议室", "2026-06-09", 11, 1, "林晓"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 26}
+
+- id: portal.room.book_002
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 帮我预订 6 月 10 日 15:00 的 A 会议室，开 1 小时，会议主题“预算评审”。
+  start_url: /rooms
+  max_turns: 10
+  tags: [grid, modal, form]
+  milestones:
+    - id: open_day
+      check: {type: url_match, pattern: "^/rooms\\?.*day="}
+  checks:
+    - {type: sql, query: "SELECT room, day, start_hour, hours, owner FROM bookings WHERE title = \"预算评审\"", expect: [["A 会议室", "2026-06-10", 15, 1, "林晓"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 26}
+
+- id: portal.room.book_003
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 帮我预订 6 月 11 日 13:00 的 C 会议室，开 1 小时，会议主题“候选人面试”。
+  start_url: /rooms
+  max_turns: 10
+  tags: [grid, modal, form]
+  milestones:
+    - id: open_day
+      check: {type: url_match, pattern: "^/rooms\\?.*day="}
+  checks:
+    - {type: sql, query: "SELECT room, day, start_hour, hours, owner FROM bookings WHERE title = \"候选人面试\"", expect: [["C 会议室", "2026-06-11", 13, 1, "林晓"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 26}
+
+- id: portal.room.book_004
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 帮我预订 今天 11:00 的 D 会议室，开 1 小时，会议主题“周计划”。
+  start_url: /rooms
+  max_turns: 10
+  tags: [grid, modal, form]
+  checks:
+    - {type: sql, query: "SELECT room, day, start_hour, hours, owner FROM bookings WHERE title = \"周计划\"", expect: [["D 会议室", "2026-06-08", 11, 1, "林晓"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 26}
+
+- id: portal.room.book_005
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 帮我预订 6 月 12 日 16:00 的 A 会议室，开 1 小时，会议主题“周五复盘”。
+  start_url: /rooms
+  max_turns: 10
+  tags: [grid, modal, form]
+  milestones:
+    - id: open_day
+      check: {type: url_match, pattern: "^/rooms\\?.*day="}
+  checks:
+    - {type: sql, query: "SELECT room, day, start_hour, hours, owner FROM bookings WHERE title = \"周五复盘\"", expect: [["A 会议室", "2026-06-12", 16, 1, "林晓"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 26}
+
+- id: portal.room.book_long_006
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 帮我订 6 月 9 日 D 会议室，从 16:00 开始开 2 小时，主题“培训准备”。
+  start_url: /rooms
+  max_turns: 10
+  tags: [grid, modal, select]
+  milestones:
+    - id: open_day
+      check: {type: url_match, pattern: "^/rooms\\?.*day="}
+  checks:
+    - {type: sql, query: "SELECT room, day, start_hour, hours, owner FROM bookings WHERE title = \"培训准备\"", expect: [["D 会议室", "2026-06-09", 16, 2, "林晓"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 26}
+
+- id: portal.room.book_long_007
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 帮我订 6 月 11 日 A 会议室，从 14:00 开始开 2 小时，主题“季度规划”。
+  start_url: /rooms
+  max_turns: 10
+  tags: [grid, modal, select]
+  milestones:
+    - id: open_day
+      check: {type: url_match, pattern: "^/rooms\\?.*day="}
+  checks:
+    - {type: sql, query: "SELECT room, day, start_hour, hours, owner FROM bookings WHERE title = \"季度规划\"", expect: [["A 会议室", "2026-06-11", 14, 2, "林晓"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 26}
+
+- id: portal.room.book_long_008
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 帮我订 6 月 10 日 C 会议室，从 9:00 开始开 2 小时，主题“部门周会”。
+  start_url: /rooms
+  max_turns: 10
+  tags: [grid, modal, select]
+  milestones:
+    - id: open_day
+      check: {type: url_match, pattern: "^/rooms\\?.*day="}
+  checks:
+    - {type: sql, query: "SELECT room, day, start_hour, hours, owner FROM bookings WHERE title = \"部门周会\"", expect: [["C 会议室", "2026-06-10", 9, 2, "林晓"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 26}
+
+- id: portal.room.cancel_009
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 取消我 6 月 10 日上午在 B 会议室的预订。
+  start_url: /rooms
+  max_turns: 10
+  tags: [grid, modal, reasoning]
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings WHERE id = 13", expect: 0}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 24}
+
+- id: portal.room.cancel_010
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 取消我 6 月 10 日的“周报整理”会议室预订。
+  start_url: /rooms
+  max_turns: 10
+  tags: [grid, modal, reasoning]
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings WHERE id = 16", expect: 0}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 24}
+
+- id: portal.room.cancel_011
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 取消我今天下午的会议室预订。
+  start_url: /rooms
+  max_turns: 10
+  tags: [grid, modal, reasoning]
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings WHERE id = 4", expect: 0}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 24}
+
+- id: portal.room.cancel_012
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 取消我 6 月 12 日的会议室预订。
+  start_url: /rooms
+  max_turns: 10
+  tags: [grid, modal, reasoning]
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings WHERE id = 23", expect: 0}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 24}
+
+- id: portal.room.find_free_013
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 6 月 9 日 15:00 到 16:00 之间，哪个会议室是空的？
+  start_url: /rooms
+  max_turns: 10
+  tags: [grid, info]
+  checks:
+    - {type: answer, expect: "D", mode: contains}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 25}
+
+- id: portal.room.find_free_014
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 6 月 12 日 14:00 到 15:00 之间，哪个会议室是空的？
+  start_url: /rooms
+  max_turns: 10
+  tags: [grid, info]
+  checks:
+    - {type: answer, expect: "C", mode: contains}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 25}
+
+- id: portal.room.find_free_015
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 今天 15:00 到 16:00 之间，哪个会议室是空的？
+  start_url: /rooms
+  max_turns: 10
+  tags: [grid, info]
+  checks:
+    - {type: answer, expect: "B", mode: contains}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 25}
+
+- id: portal.room.find_free_016
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 6 月 10 日 10:00 到 11:00 之间，哪个会议室是空的？
+  start_url: /rooms
+  max_turns: 10
+  tags: [grid, info]
+  checks:
+    - {type: answer, expect: "C", mode: contains}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 25}
+
+- id: portal.room.reschedule_017
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 把我 6 月 11 日上午的“需求评审”改到同一天 16:00，还是 A 会议室、1 小时。
+  start_url: /rooms
+  max_turns: 16
+  tags: [grid, modal, multi-step]
+  checks:
+    - {type: sql, query: "SELECT room, day, start_hour, hours FROM bookings WHERE owner = '林晓' AND title = \"需求评审\"", expect: [["A 会议室", "2026-06-11", 16, 1]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 25}
+
+- id: portal.room.reschedule_018
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 我 6 月 9 日早上 9 点的“部门例会”改到当天 11:00，会议室不变。
+  start_url: /rooms
+  max_turns: 16
+  tags: [grid, modal, multi-step]
+  checks:
+    - {type: sql, query: "SELECT room, day, start_hour, hours FROM bookings WHERE owner = '林晓' AND title = \"部门例会\"", expect: [["B 会议室", "2026-06-09", 11, 1]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 25}
+
+- id: portal.room.reschedule_019
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 把我的“周报整理”从 6 月 10 日挪到 6 月 11 日，时间和会议室都不变。
+  start_url: /rooms
+  max_turns: 16
+  tags: [grid, modal, multi-step]
+  checks:
+    - {type: sql, query: "SELECT room, day, start_hour, hours FROM bookings WHERE owner = '林晓' AND title = \"周报整理\"", expect: [["D 会议室", "2026-06-11", 16, 1]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 25}
+
+- id: portal.people.phone_020
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 市场部周敏的分机号是多少？
+  start_url: /people
+  max_turns: 10
+  tags: [info, pagination, search]
+  checks:
+    - {type: answer, expect: "8202", mode: contains}
+
+- id: portal.people.phone_021
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 研发部周敏的分机号是多少？
+  start_url: /people
+  max_turns: 10
+  tags: [info, pagination, search]
+  checks:
+    - {type: answer, expect: "8103", mode: contains}
+
+- id: portal.people.phone_022
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 公司的运维工程师叫什么名字？
+  start_url: /people
+  max_turns: 10
+  tags: [info, pagination, search]
+  checks:
+    - {type: answer, expect: "胡军", mode: contains}
+
+- id: portal.people.phone_023
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 财务部出纳的分机号是多少？
+  start_url: /people
+  max_turns: 10
+  tags: [info, pagination, search]
+  checks:
+    - {type: answer, expect: "8303", mode: contains}
+
+- id: portal.people.count_024
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 研发部一共有多少人？
+  start_url: /people
+  max_turns: 10
+  tags: [info, filter, reasoning]
+  checks:
+    - {type: answer, expect: 7, mode: number}
+
+- id: portal.people.count_025
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 销售部有几位销售代表？
+  start_url: /people
+  max_turns: 10
+  tags: [info, filter, reasoning]
+  checks:
+    - {type: answer, expect: 3, mode: number}
+
+- id: portal.people.count_026
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 市场部一共有多少人？
+  start_url: /people
+  max_turns: 10
+  tags: [info, filter, reasoning]
+  checks:
+    - {type: answer, expect: 4, mode: number}
+
+- id: portal.people.manager_027
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 财务部的负责人是谁？
+  start_url: /people
+  max_turns: 10
+  tags: [info, filter]
+  checks:
+    - {type: answer, expect: "钱峰", mode: contains}
+
+- id: portal.people.manager_028
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 人事部经理叫什么名字？
+  start_url: /people
+  max_turns: 10
+  tags: [info, filter]
+  checks:
+    - {type: answer, expect: "刘婷", mode: contains}
+
+- id: portal.people.manager_029
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 销售部经理的分机号是多少？
+  start_url: /people
+  max_turns: 10
+  tags: [info, filter]
+  checks:
+    - {type: answer, expect: "8601", mode: contains}
+
+- id: portal.notice.pin_030
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 把公告《端午节放假安排》置顶。
+  start_url: /notices
+  max_turns: 10
+  tags: [iframe]
+  checks:
+    - {type: sql, query: "SELECT pinned FROM notices WHERE id = 1", expect: 1}
+    - {type: sql, query: "SELECT COUNT(*) FROM notices WHERE pinned = 1", expect: 3}
+
+- id: portal.notice.pin_031
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 把公告《年中团建报名》置顶。
+  start_url: /notices
+  max_turns: 10
+  tags: [iframe]
+  checks:
+    - {type: sql, query: "SELECT pinned FROM notices WHERE id = 6", expect: 1}
+    - {type: sql, query: "SELECT COUNT(*) FROM notices WHERE pinned = 1", expect: 3}
+
+- id: portal.notice.pin_032
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 取消公告《办公区消防演练通知》的置顶。
+  start_url: /notices
+  max_turns: 10
+  tags: [iframe]
+  checks:
+    - {type: sql, query: "SELECT pinned FROM notices WHERE id = 2", expect: 0}
+    - {type: sql, query: "SELECT COUNT(*) FROM notices WHERE pinned = 1", expect: 1}
+
+- id: portal.notice.publish_033
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 发布公告《食堂菜单调整》。
+  start_url: /notices
+  max_turns: 10
+  tags: [iframe]
+  checks:
+    - {type: sql, query: "SELECT status FROM notices WHERE id = 4", expect: "published"}
+    - {type: sql, query: "SELECT COUNT(*) FROM notices WHERE status = 'published'", expect: 6}
+
+- id: portal.notice.publish_034
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 发布公告《停车场施工通知》。
+  start_url: /notices
+  max_turns: 10
+  tags: [iframe]
+  checks:
+    - {type: sql, query: "SELECT status FROM notices WHERE id = 5", expect: "published"}
+    - {type: sql, query: "SELECT COUNT(*) FROM notices WHERE status = 'published'", expect: 6}
+
+- id: portal.notice.publish_035
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 撤回公告《新版报销流程上线》，改回草稿。
+  start_url: /notices
+  max_turns: 10
+  tags: [iframe]
+  checks:
+    - {type: sql, query: "SELECT status FROM notices WHERE id = 3", expect: "draft"}
+    - {type: sql, query: "SELECT COUNT(*) FROM notices WHERE status = 'published'", expect: 4}
+
+- id: portal.notice.create_036
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 发布一条新公告：标题“空调清洗通知”，正文“6 月 14 日清洗各楼层空调。”
+  start_url: /notices
+  max_turns: 10
+  tags: [iframe, form, checkbox]
+  checks:
+    - {type: sql, query: "SELECT body, status FROM notices WHERE title = \"空调清洗通知\"", expect: [["6 月 14 日清洗各楼层空调。", "published"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM notices", expect: 8}
+
+- id: portal.notice.create_037
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 发布一条新公告：标题“周末加班登记”，正文“周末加班请提前一天到行政部登记。”
+  start_url: /notices
+  max_turns: 10
+  tags: [iframe, form, checkbox]
+  checks:
+    - {type: sql, query: "SELECT body, status FROM notices WHERE title = \"周末加班登记\"", expect: [["周末加班请提前一天到行政部登记。", "published"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM notices", expect: 8}
+
+- id: portal.notice.create_038
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 新建一条公告，先存为草稿不要发布：标题“七月团建预告”，正文“七月团建地点待定。”
+  start_url: /notices
+  max_turns: 10
+  tags: [iframe, form, checkbox]
+  checks:
+    - {type: sql, query: "SELECT body, status FROM notices WHERE title = \"七月团建预告\"", expect: [["七月团建地点待定。", "draft"]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM notices", expect: 8}
+
+- id: portal.notice.read_039
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 端午节放假一共几天？
+  start_url: /notices
+  max_turns: 10
+  tags: [iframe, info]
+  checks:
+    - {type: answer, expect: 3, mode: number}
+
+- id: portal.notice.read_040
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 消防演练安排在 6 月几号？
+  start_url: /notices
+  max_turns: 10
+  tags: [iframe, info]
+  checks:
+    - {type: answer, expect: 10, mode: number}
+
+- id: portal.notice.read_041
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 停车场施工的是哪一层？
+  start_url: /notices
+  max_turns: 10
+  tags: [iframe, info]
+  checks:
+    - {type: answer, expect: "B2", mode: contains}
+
+- id: portal.chart.day_042
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 上周 6 月 3 日的总访问量是多少？
+  start_url: /
+  max_turns: 8
+  tags: [canvas, info]
+  checks:
+    - {type: answer, expect: 2710, mode: number}
+
+- id: portal.chart.day_043
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 上周 6 月 1 日的总访问量是多少？
+  start_url: /
+  max_turns: 8
+  tags: [canvas, info]
+  checks:
+    - {type: answer, expect: 2400, mode: number}
+
+- id: portal.chart.day_044
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 上周 6 月 6 日的总访问量是多少？
+  start_url: /
+  max_turns: 8
+  tags: [canvas, info]
+  checks:
+    - {type: answer, expect: 1800, mode: number}
+
+- id: portal.chart.day_045
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 上周 6 月 4 日的总访问量是多少？
+  start_url: /
+  max_turns: 8
+  tags: [canvas, info]
+  checks:
+    - {type: answer, expect: 2870, mode: number}
+
+- id: portal.chart.extreme_046
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 上周哪一天的总访问量最高？回答是 6 月几号。
+  start_url: /
+  max_turns: 8
+  tags: [canvas, info, reasoning]
+  checks:
+    - {type: answer, expect: 5, mode: number}
+
+- id: portal.chart.extreme_047
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 上周哪一天的总访问量最低？回答是 6 月几号。
+  start_url: /
+  max_turns: 8
+  tags: [canvas, info, reasoning]
+  checks:
+    - {type: answer, expect: 7, mode: number}
+
+- id: portal.chart.extreme_048
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 上周单日总访问量最高的一天比最低的一天多多少？
+  start_url: /
+  max_turns: 8
+  tags: [canvas, info, reasoning]
+  checks:
+    - {type: answer, expect: 1360, mode: number}
+
+- id: portal.chart.channel_049
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 上周 6 月 5 日来自“搜索引擎”渠道的访问量是多少？
+  start_url: /
+  max_turns: 10
+  tags: [canvas, info]
+  milestones:
+    - id: open_day
+      check: {type: url_match, pattern: "^/visits/2026-06-05"}
+  checks:
+    - {type: answer, expect: 1130, mode: number}
+
+- id: portal.chart.channel_050
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 上周 6 月 3 日来自“外部链接”渠道的访问量是多少？
+  start_url: /
+  max_turns: 10
+  tags: [canvas, info]
+  milestones:
+    - id: open_day
+      check: {type: url_match, pattern: "^/visits/2026-06-03"}
+  checks:
+    - {type: answer, expect: 420, mode: number}
+
+- id: portal.chart.channel_051
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 上周 6 月 2 日来自“直接访问”渠道的访问量是多少？
+  start_url: /
+  max_turns: 10
+  tags: [canvas, info]
+  milestones:
+    - id: open_day
+      check: {type: url_match, pattern: "^/visits/2026-06-02"}
+  checks:
+    - {type: answer, expect: 1350, mode: number}
+
+- id: portal.settings.toggle_052
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 关闭邮件通知。
+  start_url: /settings
+  max_turns: 10
+  tags: [shadow-dom, switch]
+  checks:
+    - {type: sql, query: "SELECT value FROM prefs WHERE name = 'email_notify'", expect: "off"}
+    - {type: sql, query: "SELECT value FROM prefs WHERE name = 'language'", expect: "简体中文"}
+
+- id: portal.settings.toggle_053
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 打开短信通知。
+  start_url: /settings
+  max_turns: 10
+  tags: [shadow-dom, switch]
+  checks:
+    - {type: sql, query: "SELECT value FROM prefs WHERE name = 'sms_notify'", expect: "on"}
+    - {type: sql, query: "SELECT value FROM prefs WHERE name = 'language'", expect: "简体中文"}
+
+- id: portal.settings.toggle_054
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 关闭每周摘要。
+  start_url: /settings
+  max_turns: 10
+  tags: [shadow-dom, switch]
+  checks:
+    - {type: sql, query: "SELECT value FROM prefs WHERE name = 'weekly_digest'", expect: "off"}
+    - {type: sql, query: "SELECT value FROM prefs WHERE name = 'language'", expect: "简体中文"}
+
+- id: portal.settings.toggle_055
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 关闭 App 推送。
+  start_url: /settings
+  max_turns: 10
+  tags: [shadow-dom, switch]
+  checks:
+    - {type: sql, query: "SELECT value FROM prefs WHERE name = 'app_notify'", expect: "off"}
+    - {type: sql, query: "SELECT value FROM prefs WHERE name = 'language'", expect: "简体中文"}
+
+- id: portal.settings.language_056
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 把界面语言改成 English。
+  start_url: /settings
+  max_turns: 10
+  tags: [shadow-dom, select]
+  checks:
+    - {type: sql, query: "SELECT value FROM prefs WHERE name = 'language'", expect: "English"}
+    - {type: sql, query: "SELECT value FROM prefs WHERE name = 'email_notify'", expect: "on"}
+
+- id: portal.settings.language_057
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 把界面语言改成 繁體中文。
+  start_url: /settings
+  max_turns: 10
+  tags: [shadow-dom, select]
+  checks:
+    - {type: sql, query: "SELECT value FROM prefs WHERE name = 'language'", expect: "繁體中文"}
+    - {type: sql, query: "SELECT value FROM prefs WHERE name = 'email_notify'", expect: "on"}
+
+- id: portal.profile.edit_058
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 我的工位换到了 3F-021，更新一下个人资料。
+  start_url: /profile
+  max_turns: 8
+  tags: [form]
+  checks:
+    - {type: sql, query: "SELECT value FROM prefs WHERE name = 'desk'", expect: "3F-021"}
+
+- id: portal.profile.edit_059
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 把我的个性签名设为“有事请找行政部”。
+  start_url: /profile
+  max_turns: 8
+  tags: [form]
+  checks:
+    - {type: sql, query: "SELECT value FROM prefs WHERE name = 'signature'", expect: "有事请找行政部"}
+
+- id: portal.profile.edit_060
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 我的手机号改成了 13800001234，更新个人资料。
+  start_url: /profile
+  max_turns: 8
+  tags: [form]
+  checks:
+    - {type: sql, query: "SELECT value FROM prefs WHERE name = 'mobile'", expect: "13800001234"}
+
+- id: portal.mixed.book_for_061
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 查一下财务部的负责人是谁，然后帮我预订 6 月 10 日 15:00 的 A 会议室 1 小时，主题写“和<负责人姓名>对账”。
+  start_url: /
+  max_turns: 16
+  tags: [search, grid, modal, multi-step, reasoning]
+  checks:
+    - {type: sql, query: "SELECT room, day, start_hour, hours FROM bookings WHERE title = '和钱峰对账'", expect: [["A 会议室", "2026-06-10", 15, 1]]}
+
+- id: portal.mixed.who_booked_062
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 人事部经理 6 月 9 日订了哪个会议室？
+  start_url: /
+  max_turns: 14
+  tags: [search, grid, info, multi-step, reasoning]
+  checks:
+    - {type: answer, expect: "B", mode: contains}
+    - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 25}
+
+- id: portal.mixed.notice_from_chart_063
+  app: portal
+  fixture: tpl_portal_v1
+  instruction: 发布一条公告，标题“上周访问量”，正文只写上周单日最高的总访问量数字。
+  start_url: /
+  max_turns: 16
+  tags: [canvas, iframe, form, multi-step]
+  checks:
+    - {type: sql, query: "SELECT status, body LIKE '%3000%' FROM notices WHERE title = '上周访问量'", expect: [["published", 1]]}

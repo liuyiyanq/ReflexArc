@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>{% block title %}{% endblock %} - 服务台</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <nav class="sidebar">
+    <div class="brand">服务台</div>
+    <a href="/tickets" class="{{ 'active' if request.url.path.startswith('/tickets') and request.url.path != '/tickets/new' }}">工单列表</a>
+    <a href="/tickets/new" class="{{ 'active' if request.url.path == '/tickets/new' }}">提交工单</a>
+    <a href="/approvals" class="{{ 'active' if request.url.path.startswith('/approvals') }}">审批中心</a>
+    <div class="me">当前用户：{{ USER }}</div>
+  </nav>
+  <main>
+    <h1>{{ self.title() }}</h1>
+    {% if msg %}<div class="toast" role="status">{{ msg }}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <div id="confirm-modal" class="modal-mask" hidden>
+    <div class="modal" role="dialog" aria-modal="true"><p id="confirm-text"></p>
+      <div class="modal-actions"><button type="button" class="btn" id="confirm-cancel">取消</button><button type="button" class="btn btn-primary" id="confirm-ok">确定</button></div>
+    </div>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

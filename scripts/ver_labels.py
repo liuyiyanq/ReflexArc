@@ -2,6 +2,9 @@
 生成带版本号的 Verifier 数据集。
 
   uv run python scripts/ver_labels.py runs/ver01/teacher runs/ver01/rule --out runs/ver02
+  uv run python scripts/ver_labels.py runs/ver01/teacher runs/ver01/rule --splits val test --out runs/ver02-heldout
+
+只用划分清单（apps/splits.yaml）里指定集合的任务，默认 train；val / test 的样本另做一份留出集。
 """
 
 import argparse
@@ -13,6 +16,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from reflexarc.data.splits import SPLITS, Manifest
 from reflexarc.data.tasks import load_tasks
 from reflexarc.data.writer import read_episodes
 from reflexarc.executors.gateway import Gateway, GatewayConfig
@@ -26,13 +30,16 @@ async def main() -> None:
     ap.add_argument("runs", nargs="+")
     ap.add_argument("--out", required=True)
     ap.add_argument("--no-teacher", action="store_true", help="不调用 teacher，只统计")
+    ap.add_argument("--splits", nargs="+", choices=SPLITS, default=["train"], help="只用这些集合的任务")
     args = ap.parse_args()
     load_dotenv(ROOT / ".env")
 
     tasks = load_tasks()
+    split_of = Manifest.load().task_splits(tasks)
     all_samples = []
     for run in args.runs:
-        samples = build_samples(read_episodes(Path(run)), tasks)
+        episodes = [e for e in read_episodes(Path(run)) if split_of.get(e.task_id) in args.splits]
+        samples = build_samples(episodes, tasks)
         pending = sum(s.label is None for s in samples)
         if pending and not args.no_teacher:
             gw = Gateway(GatewayConfig.load(ROOT / "configs" / "models.yaml"))
@@ -49,6 +56,8 @@ async def main() -> None:
     manifest = {
         "version": f"ver-{digest}",
         "runs": [Path(r).resolve().as_posix() for r in args.runs],
+        "splits": args.splits,
+        "tasks": len({s.task_id for s in labeled}),
         "samples": len(labeled),
         "positives": sum(s.label for s in labeled),
         "hard_negatives": sum(s.hard_negative for s in labeled),

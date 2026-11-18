@@ -1,0 +1,124 @@
+# 任务集划分清单，由 scripts/splits.py build 生成，check 校验（make tasks-check 会跑）。
+# 模板 = 任务 id 去掉末尾的 _NNN；同一模板只出现在一个集合里。
+# held_out_apps 里的应用整体放进 test_app，训练和调参都不使用；其余应用按应用分层，
+# 各取约 val_ratio、test_ratio 比例的模板（按模板名哈希排序后切分，结果确定）。
+held_out_apps:
+- portal
+val_ratio: 0.15
+test_ratio: 0.15
+splits:
+  train:
+  - cms.body.replace
+  - cms.category.change
+  - cms.delete.article
+  - cms.featured.off
+  - cms.featured.on
+  - cms.info.event_date
+  - cms.info.tag_count
+  - cms.multi.category_publish
+  - cms.multi.publish_events
+  - cms.multi.tag_body
+  - cms.status.unpublish
+  - cms.tags.only
+  - cms.tags.remove
+  - cms.title.rename
+  - dash.alert.threshold
+  - dash.annotate.delete
+  - dash.annotate.peak
+  - dash.anomaly.lowest
+  - dash.anomaly.mark
+  - dash.anomaly.unmark
+  - dash.info.month_revenue
+  - dash.info.peak_day
+  - dash.info.second_region
+  - dash.info.top_month
+  - dash.multi.anomaly_note
+  - dash.region.key
+  - dash.region.smallest
+  - dash.region.switch
+  - helpdesk.approval.approve
+  - helpdesk.approval.reject
+  - helpdesk.bulk.close
+  - helpdesk.comment.note
+  - helpdesk.comment.reply
+  - helpdesk.info.count
+  - helpdesk.info.lookup
+  - helpdesk.multi.find_assign
+  - helpdesk.multi.reply_resolve
+  - helpdesk.status.assign_start
+  - helpdesk.status.close
+  - helpdesk.status.reopen
+  - helpdesk.status.resolve
+  - helpdesk.status.start
+  - shop.info.address
+  - shop.info.pending_refunds
+  - shop.order.cancel_with_note
+  - shop.order.note_add
+  - shop.order.ship_by_customer
+  - shop.order.ship_by_no
+  - shop.order.ship_oldest
+  - shop.product.create_offline
+  - shop.product.delete
+  - shop.product.offline_zero_stock
+  - shop.product.price
+  - shop.product.rename
+  - shop.product.stock
+  - shop.refund.approve_all_pending
+  - shop.refund.create_basic
+  - shop.refund.create_then_approve
+  - shop.refund.distractor
+  - shop.refund.highest_price
+  - shop.refund.partial_qty
+  - shop.refund.reject
+  - shop.settings.notify
+  - shop.settings.rename
+  val:
+  - cms.body.append
+  - cms.status.publish
+  - cms.tags.add
+  - dash.annotate.day
+  - dash.info.lowest_month
+  - dash.info.top_region_share
+  - helpdesk.approval.policy
+  - helpdesk.assign.reassign
+  - helpdesk.create.ticket
+  - shop.info.stock
+  - shop.order.cancel
+  - shop.order.note_delete
+  - shop.order.ship_two
+  test:
+  - cms.body.hr
+  - cms.create.draft
+  - cms.create.publish
+  - dash.alert.disable
+  - dash.alert.enable
+  - dash.info.anomaly_count
+  - helpdesk.assign.single
+  - helpdesk.bulk.assign
+  - helpdesk.priority.set
+  - shop.order.ship_and_note
+  - shop.product.create
+  - shop.product.online
+  - shop.refund.approve
+  test_app:
+  - portal.chart.channel
+  - portal.chart.day
+  - portal.chart.extreme
+  - portal.mixed.book_for
+  - portal.mixed.notice_from_chart
+  - portal.mixed.who_booked
+  - portal.notice.create
+  - portal.notice.pin
+  - portal.notice.publish
+  - portal.notice.read
+  - portal.people.count
+  - portal.people.manager
+  - portal.people.phone
+  - portal.profile.edit
+  - portal.room.book
+  - portal.room.book_long
+  - portal.room.cancel
+  - portal.room.find_free
+  - portal.room.reschedule
+  - portal.settings.language
+  - portal.settings.toggle

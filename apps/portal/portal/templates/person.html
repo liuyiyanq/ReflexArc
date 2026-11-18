@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ p.name }}{% endblock %}
+{% block content %}
+<section class="panel narrow">
+  <dl class="info">
+    <dt>部门</dt><dd>{{ p.dept }}</dd><dt>职位</dt><dd>{{ p.title }}</dd>
+    <dt>分机</dt><dd>{{ p.ext }}</dd><dt>邮箱</dt><dd>{{ p.email }}</dd>
+  </dl>
+  <p><a href="/people">返回通讯录</a></p>
+</section>
+{% endblock %}

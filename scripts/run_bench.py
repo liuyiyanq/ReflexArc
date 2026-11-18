@@ -12,7 +12,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from reflexarc.data.tasks import load_tasks
-from reflexarc.data.writer import TrajectoryWriter, read_episodes
+from reflexarc.data.writer import EPISODES_FILE, TrajectoryWriter, read_episodes
 from reflexarc.eval.benchmark import render_markdown, summarize
 from reflexarc.executors.dom import DomExecutor
 from reflexarc.executors.gateway import Gateway, GatewayConfig
@@ -64,7 +64,7 @@ async def main() -> None:
                     client, policy, executors, gw, TrajectoryWriter(out / cfg), cfg=LoopConfig(split="bench")
                 )
                 todo = jobs
-                if args.resume and (out / cfg).exists():
+                if args.resume and (out / cfg / EPISODES_FILE).exists():
                     done = {(e.task_id, e.seed) for e in read_episodes(out / cfg)}
                     todo = [(t, s) for t, s in jobs if (t.id, s) not in done]
                     print(f"{CONFIG_NAMES[cfg]}：已有 {len(jobs) - len(todo)} 条，续跑 {len(todo)} 条", flush=True)

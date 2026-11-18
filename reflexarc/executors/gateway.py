@@ -86,7 +86,11 @@ class GatewayConfig:
         for r in roles.values():
             if r.platform not in platforms:
                 raise ValueError(f"role {r.name} uses unknown platform {r.platform}")
-        opts = {k: raw[k] for k in ("daily_budget_usd", "max_retries", "breaker_threshold", "breaker_cooldown_s") if k in raw}
+        opts = {
+            k: raw[k]
+            for k in ("daily_budget_usd", "max_retries", "breaker_threshold", "breaker_cooldown_s")
+            if k in raw
+        }
         return cls(platforms=platforms, roles=roles, **opts)
 
 
@@ -184,11 +188,15 @@ class Gateway:
         self.cfg = cfg
         self.transport = transport or openai_transport
         self.buckets = {p.name: TokenBucket(p.rate_per_s, p.burst) for p in cfg.platforms.values()}
-        self.breakers = {p.name: CircuitBreaker(cfg.breaker_threshold, cfg.breaker_cooldown_s) for p in cfg.platforms.values()}
+        self.breakers = {
+            p.name: CircuitBreaker(cfg.breaker_threshold, cfg.breaker_cooldown_s) for p in cfg.platforms.values()
+        }
         self.budget = Budget(cfg.daily_budget_usd)
         self.queue_wait_s: dict[str, float] = {p: 0.0 for p in cfg.platforms}
 
-    async def chat(self, role: str, messages: list[dict[str, Any]], max_tokens: int = 600, temperature: float = 0.0) -> ChatResult:
+    async def chat(
+        self, role: str, messages: list[dict[str, Any]], max_tokens: int = 600, temperature: float = 0.0
+    ) -> ChatResult:
         r = self.cfg.roles[role]
         platform = self.cfg.platforms[r.platform]
         breaker = self.breakers[platform.name]

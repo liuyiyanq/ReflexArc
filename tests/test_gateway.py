@@ -209,7 +209,7 @@ def test_load_config(tmp_path) -> None:
     from pathlib import Path
 
     cfg = GatewayConfig.load(Path(__file__).resolve().parents[1] / "configs" / "models.yaml")
-    assert cfg.roles["dom"].model == "qwen/qwen3.5-flash-02-23"
+    assert cfg.roles["dom"].model == "z-ai/glm-5.3-flash"
     assert cfg.platforms["openrouter"].usage_cost
     bad = tmp_path / "bad.yaml"
     bad.write_text("platforms: {}\nroles: {x: {platform: nope, model: m}}\n")

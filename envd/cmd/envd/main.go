@@ -67,6 +67,9 @@ func run(cfgPath string) error {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(64)
+	// 定期换掉空闲连接，避免拿到被 MySQL 或网络断开的连接
+	db.SetConnMaxIdleTime(30 * time.Second)
+	db.SetConnMaxLifetime(5 * time.Minute)
 	redisOpts := &redis.Options{Addr: cfg.RedisAddr}
 
 	chrome := cfg.ChromePath

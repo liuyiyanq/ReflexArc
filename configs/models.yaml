@@ -15,19 +15,20 @@ platforms:
     usage_cost: true
 
 roles:
-  # DOM 执行器：自研编号动作执行器的模型，预研结论见 EXE-03
+  # DOM 执行器：自研编号动作执行器的模型。EXE-03 在 shop-admin 10 个子目标上各跑 3 遍：
+  # GLM-5.3-Flash 29/30，qwen3.5-flash 24/30（删备注、改价格两个子目标全错），按验收规则默认用 GLM
   dom:
-    platform: openrouter
-    model: qwen/qwen3.5-flash-02-23
-    price_in: 0.065
-    price_out: 0.26
-    extra_body: {reasoning: {enabled: false}}
-  dom_backup:
     platform: openrouter
     model: z-ai/glm-5.3-flash
     price_in: 0.0399
     price_out: 0.0784
     extra_body: {reasoning: {effort: low}}
+  dom_backup:
+    platform: openrouter
+    model: qwen/qwen3.5-flash-02-23
+    price_in: 0.065
+    price_out: 0.26
+    extra_body: {reasoning: {enabled: false}}
   # 视觉执行器
   vision:
     platform: openrouter

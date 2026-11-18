@@ -61,8 +61,8 @@ echo "4. 数据与镜像"
 if ls datasets/*.json >/dev/null 2>&1; then ok "数据集版本：$(ls datasets | sed 's/.json//' | tr '\n' ' ')"; else warn "datasets/ 为空：从本地 rsync datasets/ data/ runs/ 过来"; fi
 if [ -f runs/ver02/manifest.json ]; then ok "Verifier 样本集：$(python3 -c 'import json;print(json.load(open("runs/ver02/manifest.json"))["version"])')"; else warn "缺少 runs/ver02（Verifier 样本集）"; fi
 if command -v docker >/dev/null; then
-  for img in reflexarc/shop-admin:dev reflexarc/dashboard:dev reflexarc/cms:dev; do
-    if docker image inspect "$img" >/dev/null 2>&1; then ok "镜像 $img"; elif [ -f "images/${img//[\/:]/_}.tar" ]; then docker load -q -i "images/${img//[\/:]/_}.tar" && ok "已加载 $img"; else warn "缺少镜像 $img"; fi
+  for img in reflexarc/shop-admin:dev reflexarc/dashboard:dev reflexarc/cms:dev reflexarc/helpdesk:dev reflexarc/portal:dev; do
+    if docker image inspect "$img" >/dev/null 2>&1; then ok "镜像 $img"; elif [ -f "images/${img//[\/:]/_}.tar" ]; then docker load -q -i "images/${img//[\/:]/_}.tar" && ok "已加载 $img"; else warn "缺少镜像 $img：在本机用 make 构建（本地 Mac 打的是 arm64 镜像，不能直接用）"; fi
   done
 else
   warn "没有 docker：envd 的 App 容器跑不起来"

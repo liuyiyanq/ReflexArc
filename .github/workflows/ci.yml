@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: envd/go.mod
+          cache-dependency-path: envd/go.sum
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Sync Python deps
+        run: uv sync --locked
+
+      - name: Lint and test
+        run: make check
+
+      - name: Generated code is up to date
+        run: |
+          make proto
+          git status --porcelain
+          test -z "$(git status --porcelain)"

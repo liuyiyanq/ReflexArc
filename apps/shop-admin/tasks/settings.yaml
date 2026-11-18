@@ -1,0 +1,30 @@
+# 店铺设置：存在 Redis 的 shop:settings 哈希里。fixture 的通知邮箱是 service@yuejia.example.com，短信和 App 推送都开着。
+- id: shop.settings.notify_026
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 把店铺的通知邮箱改为 ops@yuejia.example.com，并关闭短信通知，App 推送保持开启。
+  start_url: /
+  max_turns: 10
+  tags: [settings, form, checkbox]
+  milestones:
+    - id: open_settings
+      check: {type: url_match, pattern: "^/settings"}
+  checks:
+    - {type: redis, key: "shop:settings", field: notify_email, expect: ops@yuejia.example.com}
+    - {type: redis, key: "shop:settings", field: notify_sms, expect: "0"}
+    - {type: redis, key: "shop:settings", field: notify_app, expect: "1"}
+
+- id: shop.settings.rename_027
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 把店铺名称改为“悦家生活官方店”，其他设置不要改动。
+  start_url: /
+  max_turns: 8
+  tags: [settings, form]
+  milestones:
+    - id: open_settings
+      check: {type: url_match, pattern: "^/settings"}
+  checks:
+    - {type: redis, key: "shop:settings", field: shop_name, expect: 悦家生活官方店}
+    - {type: redis, key: "shop:settings", field: notify_email, expect: service@yuejia.example.com}
+    - {type: redis, key: "shop:settings", field: notify_sms, expect: "1"}

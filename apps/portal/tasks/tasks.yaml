@@ -31,7 +31,7 @@
 - id: portal.room.book_003
   app: portal
   fixture: tpl_portal_v1
-  instruction: 帮我预订 6 月 11 日 13:00 的 C 会议室，开 1 小时，会议主题“面试”。
+  instruction: 帮我预订 6 月 11 日 13:00 的 C 会议室，开 1 小时，会议主题“候选人面试”。
   start_url: /rooms
   max_turns: 10
   tags: [grid, modal, form]
@@ -39,7 +39,7 @@
     - id: open_day
       check: {type: url_match, pattern: "^/rooms\\?.*day="}
   checks:
-    - {type: sql, query: "SELECT room, day, start_hour, hours, owner FROM bookings WHERE title = \"面试\"", expect: [["C 会议室", "2026-06-11", 13, 1, "林晓"]]}
+    - {type: sql, query: "SELECT room, day, start_hour, hours, owner FROM bookings WHERE title = \"候选人面试\"", expect: [["C 会议室", "2026-06-11", 13, 1, "林晓"]]}
     - {type: sql, query: "SELECT COUNT(*) FROM bookings", expect: 26}
 
 - id: portal.room.book_004

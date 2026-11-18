@@ -11,6 +11,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from reflexarc.data.splits import SPLITS, Manifest
 from reflexarc.data.tasks import load_tasks
 from reflexarc.data.writer import TrajectoryWriter, read_episodes
 from reflexarc.eval.benchmark import render_markdown, summarize
@@ -29,7 +30,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def fit(args) -> None:
     tasks = load_tasks()
-    episodes = [ep for r in args.runs for ep in read_episodes(Path(r))]
+    split_of = Manifest.load().task_splits(tasks)
+    episodes = [ep for r in args.runs for ep in read_episodes(Path(r)) if split_of.get(ep.task_id) in args.splits]
     samples = samples_from(episodes, tasks)
     scores, auc = cross_fit(samples)
     out = Path(args.out)
@@ -71,6 +73,7 @@ def main() -> None:
     f = sub.add_parser("fit")
     f.add_argument("runs", nargs="+")
     f.add_argument("--out", required=True)
+    f.add_argument("--splits", nargs="+", choices=SPLITS, default=["train", "val", "test"], help="只用这些集合的任务")
     r = sub.add_parser("run")
     r.add_argument("scores")
     r.add_argument("--tau", type=float, default=0.5)

@@ -1,0 +1,12 @@
+# GPU 窗口 2：单卡 4090 上 Planner 的 SFT（RL-02），数据为 VER-01 的成功 teacher 轨迹
+base_model: Qwen/Qwen3-VL-4B-Instruct
+runs: [runs/ver01/teacher]
+out_dir: runs/sft-v1
+lora_r: 16
+lora_alpha: 32
+lr: 0.0001
+epochs: 2
+max_pixels: 368640
+max_length: 16384
+device: cuda
+dtype: bfloat16

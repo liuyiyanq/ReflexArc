@@ -1,0 +1,12 @@
+# 本地 CPU 冒烟：极小的随机初始化 Qwen3-VL，几条成功的 teacher 轨迹，走通 SFT 的数据构造、损失掩码、训练和保存（INF-05）
+base_model: trl-internal-testing/tiny-Qwen3VLForConditionalGeneration
+runs: [runs/ver01/teacher]
+out_dir: runs/sft-tiny
+lora_r: 4
+lora_alpha: 8
+epochs: 1
+max_pixels: 50176
+max_length: 16384
+max_episodes: 4
+device: cpu
+dtype: float32

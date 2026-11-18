@@ -13,6 +13,12 @@ platforms:
     rate_per_s: 10
     burst: 20
     usage_cost: true
+  # TypeSafe：Jev（System One），只按输入 token 计费
+  typesafe:
+    base_url: https://api.typesafe.ai
+    api_key_env: TYPESAFE_API_KEY
+    rate_per_s: 10
+    burst: 20
 
 roles:
   # DOM 执行器：自研编号动作执行器的模型。EXE-03 在 shop-admin 10 个子目标上各跑 3 遍：
@@ -29,6 +35,17 @@ roles:
     price_in: 0.065
     price_out: 0.26
     extra_body: {reasoning: {enabled: false}}
+  # jev 执行器：Jev 选操作和控件（每百万输入 token $0.042），需要输入文字或写结论时调用文本小模型
+  jev:
+    platform: typesafe
+    model: jev-latest
+    price_in: 0.042
+  jev_text:
+    platform: openrouter
+    model: z-ai/glm-5.3-flash
+    price_in: 0.0399
+    price_out: 0.0784
+    extra_body: {reasoning: {effort: low}}
   # 视觉执行器。EXE-04 在 shop-admin 13 个多步任务上（全程视觉、全分辨率截图）对比：
   # seed-2.0-mini 8/13，UI-TARS-1.5-7B 4/13，Qwen3-VL-30B-A3B 4/13，qwen3.5-flash 3/13，默认用 seed-2.0-mini
   vision:

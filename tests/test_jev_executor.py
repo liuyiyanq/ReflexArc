@@ -1,0 +1,106 @@
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+from playwright.async_api import async_playwright
+
+from reflexarc.executors.base import ExecRequest
+from reflexarc.executors.gateway import ChatResult
+from reflexarc.executors.jev import JevExecutor, candidate_actions, describe
+from tests.test_dom_executor import PAGE
+
+
+class ScriptedJev:
+    """按顺序返回预设的 Jev 选择；chat 返回预设文字。记录收到的请求。"""
+
+    def __init__(self, decisions: list[dict[str, str]], texts: list[str]) -> None:
+        self.decisions = list(decisions)
+        self.texts = list(texts)
+        self.requests: list[tuple[dict, dict]] = []
+        self.prompts: list[str] = []
+
+    async def system_one(self, role, state, questions):
+        self.requests.append((state, questions))
+        picks = self.decisions.pop(0)
+        choices = {k: SimpleNamespace(choice=picks[k]) for k in questions}
+        usage = ChatResult(text="", input_tokens=500, output_tokens=0, cost_usd=0.000021, latency_s=0.01)
+        return SimpleNamespace(choices=choices), usage
+
+    async def chat(self, role, messages, max_tokens=600, temperature=0.0):
+        self.prompts.append(messages[-1]["content"])
+        return ChatResult(text=self.texts.pop(0), input_tokens=100, output_tokens=5, cost_usd=0.00001, latency_s=0.01)
+
+
+async def run_loop(gw, max_steps=8):
+    async with async_playwright() as pw:
+        try:
+            browser = await pw.chromium.launch()
+        except Exception as e:  # noqa: BLE001 本机没装 Playwright 浏览器时跳过
+            pytest.skip(f"Playwright Chromium 不可用：{e}")
+        page = await browser.new_page()
+        await page.set_content(PAGE)
+        result = await JevExecutor(gw)._loop(page, ExecRequest("改邮箱、关短信、选上海并保存", max_steps, 60))
+        state = await page.evaluate(
+            "[document.getElementById('email').value, document.getElementById('sms').checked,"
+            " document.getElementById('city').value, document.getElementById('msg').textContent]"
+        )
+        await browser.close()
+    return result, state
+
+
+def test_loop_completes_subgoal() -> None:
+    gw = ScriptedJev(
+        decisions=[
+            {"action": "type:0"},
+            {"action": "uncheck:1"},
+            {"action": "select:2"},
+            {"option": "上海"},
+            {"action": "click:3"},
+            {"action": "done"},
+        ],
+        texts=["“ops@example.com”", "已保存，邮箱改为 ops@example.com"],
+    )
+    result, state = asyncio.run(run_loop(gw))
+    assert result.status == "claimed_done"
+    assert result.message == "已保存，邮箱改为 ops@example.com"
+    assert state == ["ops@example.com", False, "上海", "已保存：ops@example.com"]
+    assert [s.action for s in result.steps] == ["type", "uncheck", "select", "click"]
+    assert result.cost.api_usd == pytest.approx(6 * 0.000021 + 2 * 0.00001)
+    first_state, first_q = gw.requests[0]
+    assert first_state["子目标"] == "改邮箱、关短信、选上海并保存"
+    assert set(first_q["action"].criteria) == {"type:0", "uncheck:1", "select:2", "click:3", "done"}
+    assert '"label": "通知邮箱"' in first_q["action"].criteria["type:0"]
+    assert set(gw.requests[3][1]["option"].criteria) == {"北京", "上海"}
+    assert "现在要在这个输入框里输入文字" in gw.prompts[0]
+
+
+def test_step_limit() -> None:
+    gw = ScriptedJev(decisions=[{"action": "click:3"}] * 2, texts=[])
+    result, _ = asyncio.run(run_loop(gw, max_steps=2))
+    assert result.status == "step_limit"
+    assert [s.ok for s in result.steps] == [True, True]
+
+
+def test_describe() -> None:
+    assert describe({"i": 3, "tag": "button", "text": "发货"}) == '{"tag": "button", "text": "发货"}'
+
+
+def test_candidate_actions() -> None:
+    controls = {
+        "0": {"tag": "input", "type": "text", "label": "备注"},
+        "1": {"tag": "input", "type": "checkbox", "checked": True},
+        "2": {"tag": "input", "type": "radio", "checked": False},
+        "3": {"tag": "input", "type": "radio", "checked": True},
+        "4": {"tag": "select", "options": ["a"]},
+        "5": {"tag": "button", "text": "保存"},
+        "6": {"tag": "textarea"},
+    }
+    assert list(candidate_actions(controls)) == [
+        "type:0",
+        "uncheck:1",
+        "check:2",
+        "select:4",
+        "click:5",
+        "type:6",
+        "done",
+    ]

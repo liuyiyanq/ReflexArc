@@ -113,6 +113,8 @@ class ChatResult:
 
 # 传输层：发出一次请求，返回 OpenAI 兼容的响应字典；可重试的错误抛 TransientError
 Transport = Callable[[Platform, dict[str, Any]], Awaitable[dict[str, Any]]]
+# System One 传输层：(平台, 模型, state, questions) -> SDK 的 SystemOneResponse
+SystemOneTransport = Callable[[Platform, str, Any, dict[str, Any]], Awaitable[Any]]
 
 
 class TokenBucket:
@@ -187,9 +189,15 @@ class Budget:
 
 
 class Gateway:
-    def __init__(self, cfg: GatewayConfig, transport: Transport | None = None) -> None:
+    def __init__(
+        self,
+        cfg: GatewayConfig,
+        transport: Transport | None = None,
+        system_one_transport: "SystemOneTransport | None" = None,
+    ) -> None:
         self.cfg = cfg
         self.transport = transport or openai_transport
+        self.system_one_transport = system_one_transport or typesafe_transport
         self.buckets = {p.name: TokenBucket(p.rate_per_s, p.burst) for p in cfg.platforms.values()}
         self.breakers = {
             p.name: CircuitBreaker(cfg.breaker_threshold, cfg.breaker_cooldown_s) for p in cfg.platforms.values()
@@ -202,23 +210,55 @@ class Gateway:
     ) -> ChatResult:
         r = self.cfg.roles[role]
         platform = self.cfg.platforms[r.platform]
-        breaker = self.breakers[platform.name]
-        if not breaker.allow():
-            raise UpstreamUnavailableError(f"{platform.name} circuit open")
-        self.budget.check()
         payload = {"model": r.model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature}
         payload.update(r.extra_body)
         if platform.usage_cost:
             payload["usage"] = {"include": True}
 
+        async def send() -> ChatResult:
+            start = time.monotonic()
+            resp = await self.transport(platform, payload)
+            return self._parse(r, platform, resp, time.monotonic() - start)
+
+        return await self._guarded(role, send)
+
+    async def system_one(self, role: str, state: Any, questions: dict[str, Any]) -> tuple[Any, ChatResult]:
+        """调用 TypeSafe 的 System One（Jev）；返回 SDK 的响应和统一的用量记录（只按输入 token 计费）。"""
+        r = self.cfg.roles[role]
+        platform = self.cfg.platforms[r.platform]
+
+        async def send() -> tuple[Any, ChatResult]:
+            start = time.monotonic()
+            resp = await self.system_one_transport(platform, r.model, state, questions)
+            tin = int(resp.usage.input_tokens or 0)
+            tout = int(getattr(resp.usage, "output_tokens", 0) or 0)
+            usage = ChatResult(
+                text="",
+                input_tokens=tin,
+                output_tokens=tout,
+                cost_usd=tin / 1e6 * r.price_in + tout / 1e6 * r.price_out,
+                latency_s=time.monotonic() - start,
+            )
+            return resp, usage
+
+        return await self._guarded(role, send, cost_of=lambda x: x[1])
+
+    async def _guarded(
+        self, role: str, send: Callable[[], Awaitable[Any]], cost_of: Callable[[Any], ChatResult] | None = None
+    ) -> Any:
+        """统一的熔断、预算、限流、重试和计费；send 抛 TransientError 时重试。"""
+        platform = self.cfg.platforms[self.cfg.roles[role].platform]
+        breaker = self.breakers[platform.name]
+        if not breaker.allow():
+            raise UpstreamUnavailableError(f"{platform.name} circuit open")
+        self.budget.check()
         attempt = 0
         while True:
             waited = await self.buckets[platform.name].acquire()
             self.queue_wait_s[platform.name] += waited
             obs.API_QUEUE_WAIT.labels(platform.name).observe(waited)
-            start = time.monotonic()
             try:
-                resp = await self.transport(platform, payload)
+                out = await send()
             except TransientError as e:
                 obs.API_CALLS.labels(platform.name, role, "transient_error").inc()
                 breaker.record(False)
@@ -229,12 +269,12 @@ class Gateway:
                 await asyncio.sleep(min(2.0, 0.2 * 2**attempt))
                 continue
             breaker.record(True)
-            result = self._parse(r, platform, resp, time.monotonic() - start)
-            self.budget.add(result.cost_usd)
+            usage = cost_of(out) if cost_of else out
+            self.budget.add(usage.cost_usd)
             obs.API_CALLS.labels(platform.name, role, "ok").inc()
-            obs.API_COST.labels(role).inc(result.cost_usd)
-            obs.API_LATENCY.labels(role).observe(result.latency_s)
-            return result
+            obs.API_COST.labels(role).inc(usage.cost_usd)
+            obs.API_LATENCY.labels(role).observe(usage.latency_s)
+            return out
 
     @staticmethod
     def _parse(role: Role, platform: Platform, resp: dict[str, Any], latency: float) -> ChatResult:
@@ -295,3 +335,27 @@ async def openai_transport(platform: Platform, payload: dict[str, Any]) -> dict[
 
 
 _clients: dict[str, Any] = {}
+
+
+async def typesafe_transport(platform: Platform, model: str, state: Any, questions: dict[str, Any]) -> Any:
+    """用官方 typesafe-sdk 调 System One；SDK 自己的重试关掉，统一由 Gateway 重试和计数。"""
+    import typesafe_sdk as ts
+
+    client = _clients.get(platform.name)
+    if client is None:
+        key = os.environ.get(platform.api_key_env, "")
+        if not key:
+            raise GatewayError(f"environment variable {platform.api_key_env} is not set")
+        client = ts.AsyncTypeSafeClient(
+            api_key=key, base_url=platform.base_url or None, retry=ts.RetryPolicy(max_retries=0), timeout=30
+        )
+        _clients[platform.name] = client
+    try:
+        return await client.system_one(state=state, questions=questions, model=model)
+    except (
+        ts.TypeSafeAPIConnectionError,
+        ts.TypeSafeAPITimeoutError,
+        ts.TypeSafeRateLimitError,
+        ts.TypeSafeInternalServerError,
+    ) as e:
+        raise TransientError(str(e)) from e

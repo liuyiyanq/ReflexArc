@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; font: 15px/1.7 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .toolbar { display: flex; gap: 6px; padding: 6px 8px; border-bottom: 1px solid #e5e6eb; background: #fafafa; }
+  .toolbar button { padding: 3px 10px; border: 1px solid #d0d3d6; background: #fff; border-radius: 3px; cursor: pointer; font: inherit; font-size: 13px; }
+  #editor { padding: 10px 14px; min-height: 160px; outline: none; }
+  #editor p { margin: 0 0 8px; }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <button type="button" id="btn-clear">清空正文</button>
+    <button type="button" id="btn-hr">插入分隔线</button>
+  </div>
+  <div id="editor" contenteditable="true">{{ body | safe }}</div>
+  <script>
+    const ed = document.getElementById('editor');
+    document.getElementById('btn-clear').addEventListener('click', () => { ed.innerHTML = '<p><br></p>'; ed.focus(); });
+    document.getElementById('btn-hr').addEventListener('click', () => {
+      ed.insertAdjacentHTML('beforeend', '<hr><p><br></p>');
+      ed.focus();
+      const r = document.createRange(); r.selectNodeContents(ed.lastChild); r.collapse(false);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    });
+  </script>
+</body>
+</html>

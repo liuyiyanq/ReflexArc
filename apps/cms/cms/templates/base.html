@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>{% block title %}{% endblock %} - 内容管理</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <nav class="sidebar">
+    <div class="brand">内容管理</div>
+    <a href="/" class="{{ 'active' if request.url.path == '/' }}">文章列表</a>
+    <a href="/articles/new" class="{{ 'active' if request.url.path == '/articles/new' }}">写文章</a>
+  </nav>
+  <main>
+    <h1>{{ self.title() }}</h1>
+    {% if msg %}<div class="toast" role="status">{{ msg }}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  {% block script %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,265 @@
+# 内容管理任务：正文编辑器在 iframe 里，标签、分类、发布、首页推荐在封闭 Shadow DOM 里。fixture 时间基准 2026-04-20。
+
+- id: cms.body.append_001
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 在文章《收纳技巧十则》的正文末尾追加一句：欢迎留言分享你的收纳心得。
+  start_url: /
+  max_turns: 10
+  tags: [iframe, editor]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/articles/7/edit"}
+  checks:
+    - {type: sql, query: "SELECT body LIKE '%欢迎留言分享你的收纳心得%' AND body LIKE '%按使用频率分区%' FROM articles WHERE id = 7", expect: 1}
+
+- id: cms.body.replace_002
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 把文章《旧版应用停止维护公告》的正文整个改为：旧版应用已于 7 月 1 日停止维护。
+  start_url: /
+  max_turns: 10
+  tags: [iframe, editor]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/articles/12/edit"}
+  checks:
+    - {type: sql, query: "SELECT body LIKE '%旧版应用已于 7 月 1 日停止维护%' AND body NOT LIKE '%请尽快升级%' FROM articles WHERE id = 12", expect: 1}
+
+- id: cms.body.hr_003
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 在文章《如何挑选一口好锅》的正文末尾插入一条分隔线。
+  start_url: /
+  max_turns: 10
+  tags: [iframe, editor]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/articles/3/edit"}
+  checks:
+    - {type: sql, query: "SELECT body LIKE '%<hr>%' AND body LIKE '%不粘锅%' FROM articles WHERE id = 3", expect: 1}
+
+- id: cms.tags.add_004
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 给文章《新手泡茶指南》添加标签“入门”。
+  start_url: /
+  max_turns: 10
+  tags: [shadow-dom, tags]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/articles/9/edit"}
+  checks:
+    - {type: sql, query: "SELECT tags FROM articles WHERE id = 9", expect: "茶具,入门"}
+
+- id: cms.tags.remove_005
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 删除文章《五一促销活动预告》的“节日”标签。
+  start_url: /
+  max_turns: 10
+  tags: [shadow-dom, tags]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/articles/2/edit"}
+  checks:
+    - {type: sql, query: "SELECT tags, status FROM articles WHERE id = 2", expect: [["促销", draft]]}
+
+- id: cms.tags.only_006
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 文章《如何挑选一口好锅》的标签只保留“攻略”，其余标签都删掉。
+  start_url: /
+  max_turns: 10
+  tags: [shadow-dom, tags, multi-step]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/articles/3/edit"}
+  checks:
+    - {type: sql, query: "SELECT tags FROM articles WHERE id = 3", expect: 攻略}
+
+- id: cms.status.publish_007
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 发布文章《会员积分规则调整》。
+  start_url: /
+  max_turns: 10
+  tags: [shadow-dom, switch]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/articles/5/edit"}
+  checks:
+    - {type: sql, query: "SELECT status, category, tags FROM articles WHERE id = 5", expect: [[published, 产品更新, 会员]]}
+
+- id: cms.status.unpublish_008
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 把文章《供应链周报第 15 期》改回草稿状态。
+  start_url: /
+  max_turns: 10
+  tags: [shadow-dom, switch]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/articles/11/edit"}
+  checks:
+    - {type: sql, query: "SELECT status FROM articles WHERE id = 11", expect: draft}
+    - {type: sql, query: "SELECT COUNT(*) FROM articles WHERE status = 'published'", expect: 6}
+
+- id: cms.category.change_009
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 把文章《门店装修暂停营业通知》的分类改为“行业动态”。
+  start_url: /
+  max_turns: 10
+  tags: [shadow-dom, select]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/articles/8/edit"}
+  checks:
+    - {type: sql, query: "SELECT category, status, featured FROM articles WHERE id = 8", expect: [[行业动态, published, 1]]}
+
+- id: cms.featured.on_010
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 把文章《如何挑选一口好锅》设为首页推荐。
+  start_url: /
+  max_turns: 10
+  tags: [shadow-dom, switch]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/articles/3/edit"}
+  checks:
+    - {type: sql, query: "SELECT featured FROM articles WHERE id = 3", expect: 1}
+    - {type: sql, query: "SELECT COUNT(*) FROM articles WHERE featured = 1", expect: 4}
+
+- id: cms.featured.off_011
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 取消文章《门店装修暂停营业通知》的首页推荐，并删除它的“置顶”标签。
+  start_url: /
+  max_turns: 10
+  tags: [shadow-dom, switch, tags, multi-step]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/articles/8/edit"}
+  checks:
+    - {type: sql, query: "SELECT featured, tags FROM articles WHERE id = 8", expect: [[0, 通知]]}
+
+- id: cms.title.rename_012
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 把文章《新手泡茶指南》的标题改为“新手泡茶入门指南”。
+  start_url: /
+  max_turns: 10
+  tags: [form]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/articles/9/edit"}
+  checks:
+    - {type: sql, query: "SELECT title, tags, status FROM articles WHERE id = 9", expect: [[新手泡茶入门指南, 茶具, draft]]}
+
+- id: cms.multi.publish_events_013
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 把“活动”分类下所有还是草稿的文章都发布。
+  start_url: /
+  max_turns: 16
+  tags: [shadow-dom, switch, multi-step, reasoning]
+  milestones:
+    - id: filter_draft
+      check: {type: url_match, pattern: "^/\\?.*status=draft"}
+  checks:
+    - {type: sql, query: "SELECT id FROM articles WHERE category = '活动' AND status = 'draft'", expect: []}
+    - {type: sql, query: "SELECT COUNT(*) FROM articles WHERE status = 'draft'", expect: 2}
+
+- id: cms.multi.category_publish_014
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 把文章《618 大促招商说明》改到“行业动态”分类，并发布。
+  start_url: /
+  max_turns: 10
+  tags: [shadow-dom, select, switch, multi-step]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/articles/10/edit"}
+  checks:
+    - {type: sql, query: "SELECT category, status FROM articles WHERE id = 10", expect: [[行业动态, published]]}
+
+- id: cms.multi.tag_body_015
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 给文章《夏季清凉专场》加上标签“清凉”，并在正文末尾追加：活动最终解释权归本店所有。
+  start_url: /
+  max_turns: 12
+  tags: [shadow-dom, tags, iframe, editor, multi-step]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/articles/6/edit"}
+  checks:
+    - {type: sql, query: "SELECT tags FROM articles WHERE id = 6", expect: "促销,夏季,清凉"}
+    - {type: sql, query: "SELECT body LIKE '%活动最终解释权归本店所有%' AND body LIKE '%6 月 18 日%' FROM articles WHERE id = 6", expect: 1}
+
+- id: cms.create.draft_016
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 写一篇新文章：标题“端午节放假安排”，分类“活动”，正文“端午节期间正常发货。”，保存为草稿。
+  start_url: /
+  max_turns: 12
+  tags: [shadow-dom, select, iframe, editor, form]
+  milestones:
+    - id: open_new
+      check: {type: url_match, pattern: "^/articles/new"}
+  checks:
+    - {type: sql, query: "SELECT category, status, body LIKE '%端午节期间正常发货%' FROM articles WHERE title = '端午节放假安排'", expect: [[活动, draft, 1]]}
+    - {type: sql, query: "SELECT COUNT(*) FROM articles", expect: 13}
+
+- id: cms.create.publish_017
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 写一篇新文章并直接发布：标题“七月新品预告”，分类“产品更新”，标签“新品”。
+  start_url: /
+  max_turns: 12
+  tags: [shadow-dom, select, switch, tags, form]
+  milestones:
+    - id: open_new
+      check: {type: url_match, pattern: "^/articles/new"}
+  checks:
+    - {type: sql, query: "SELECT category, status, tags FROM articles WHERE title = '七月新品预告'", expect: [[产品更新, published, 新品]]}
+
+- id: cms.delete.article_018
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 删除文章《旧版应用停止维护公告》。
+  start_url: /
+  max_turns: 10
+  tags: [modal]
+  checks:
+    - {type: sql, query: "SELECT COUNT(*) FROM articles WHERE id = 12", expect: 0}
+    - {type: sql, query: "SELECT COUNT(*) FROM articles", expect: 11}
+
+- id: cms.info.event_date_019
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 文章《夏季清凉专场》里写的活动哪天开启？
+  start_url: /
+  max_turns: 10
+  tags: [info, iframe]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/articles/6/edit"}
+  checks:
+    - {type: answer, expect: 18, mode: number}
+    - {type: sql, query: "SELECT status FROM articles WHERE id = 6", expect: draft}
+
+- id: cms.info.tag_count_020
+  app: cms
+  fixture: tpl_cms_v1
+  instruction: 文章《收纳技巧十则》现在有几个标签？
+  start_url: /
+  max_turns: 10
+  tags: [info, shadow-dom]
+  milestones:
+    - id: open_edit
+      check: {type: url_match, pattern: "^/articles/7/edit"}
+  checks:
+    - {type: answer, expect: 2, mode: number}

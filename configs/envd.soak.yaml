@@ -33,3 +33,14 @@ pools:
     min_idle: 0
     max_size: 8
     redis_db_base: 20
+  - name: cms
+    fixture: tpl_cms_v1
+    tasks_dir: apps/cms/tasks
+    now: "2026-04-20T09:00:00"
+    image: reflexarc/cms:dev
+    network: reflexarc-dev_default
+    database_url: mysql+pymysql://root:reflexarc@mysql:3306/%s
+    redis_url: redis://redis:6379/%d
+    min_idle: 0
+    max_size: 8
+    redis_db_base: 40

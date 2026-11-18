@@ -26,7 +26,7 @@ def make_config(**kw) -> GatewayConfig:
         "cn": Platform(name="cn", base_url="y", api_key_env="K2", rate_per_s=1000, burst=1000),
     }
     roles = {
-        "dom": Role(name="dom", platform="or", model="m1", extra_body={"reasoning": {"enabled": False}}),
+        "text": Role(name="text", platform="or", model="m1", extra_body={"reasoning": {"enabled": False}}),
         "cheap": Role(name="cheap", platform="cn", model="m2", price_in=1.0, price_out=2.0),
     }
     return GatewayConfig(platforms=platforms, roles=roles, **kw)
@@ -57,7 +57,7 @@ def test_billing_and_payload() -> None:
     gw = Gateway(make_config(), t)
 
     async def go():
-        a = await gw.chat("dom", [{"role": "user", "content": "hi"}])
+        a = await gw.chat("text", [{"role": "user", "content": "hi"}])
         b = await gw.chat("cheap", [{"role": "user", "content": "hi"}])
         return a, b
 
@@ -83,7 +83,7 @@ def test_retry(outcomes, want_calls, want_error) -> None:
     gw = Gateway(make_config(max_retries=2, breaker_threshold=10), t)
 
     async def go():
-        return await gw.chat("dom", [])
+        return await gw.chat("text", [])
 
     if want_error:
         with pytest.raises(want_error):
@@ -100,12 +100,12 @@ def test_circuit_breaker_opens_and_recovers() -> None:
     async def go():
         for _ in range(3):
             with pytest.raises(UpstreamUnavailableError):
-                await gw.chat("dom", [])
+                await gw.chat("text", [])
         with pytest.raises(UpstreamUnavailableError, match="circuit open"):
-            await gw.chat("dom", [])
+            await gw.chat("text", [])
         assert len(t.calls) == 3, "熔断期间不再请求上游"
         await asyncio.sleep(0.25)
-        assert (await gw.chat("dom", [])).text == "ok"
+        assert (await gw.chat("text", [])).text == "ok"
         assert gw.breakers["or"].failures == 0
 
     asyncio.run(go())
@@ -141,9 +141,9 @@ def test_budget_blocks_calls() -> None:
     gw = Gateway(make_config(daily_budget_usd=0.5), t)
 
     async def go():
-        await gw.chat("dom", [])
+        await gw.chat("text", [])
         with pytest.raises(BudgetExceededError):
-            await gw.chat("dom", [])
+            await gw.chat("text", [])
 
     asyncio.run(go())
     assert len(t.calls) == 1
@@ -209,7 +209,7 @@ def test_load_config(tmp_path) -> None:
     from pathlib import Path
 
     cfg = GatewayConfig.load(Path(__file__).resolve().parents[1] / "configs" / "models.yaml")
-    assert cfg.roles["dom"].model == "z-ai/glm-5.3-flash"
+    assert cfg.roles["jev_text"].model == "z-ai/glm-5.3-flash"
     assert cfg.platforms["openrouter"].usage_cost
     bad = tmp_path / "bad.yaml"
     bad.write_text("platforms: {}\nroles: {x: {platform: nope, model: m}}\n")

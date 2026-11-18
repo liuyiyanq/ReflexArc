@@ -9,10 +9,10 @@ from reflexarc.planner.actions import Abort, ActionParseError, Dispatch, Finish,
 from reflexarc.planner.prompt import ContextLimitError, PlannerContext, TurnFeedback
 
 CARDS = [
-    ExecutorCard(name="dom", description="读控件列表、按编号操作，快且便宜", weak_on=("iframe", "canvas")),
+    ExecutorCard(name="jev", description="读控件列表、按编号操作，快且便宜", weak_on=("iframe", "canvas")),
     ExecutorCard(name="vision", description="看截图按坐标操作，能处理 iframe 和 Canvas", est_step_latency_s=3),
 ]
-EXECUTORS = {"dom", "vision"}
+EXECUTORS = {"jev", "vision"}
 
 
 def obs(url: str, ax: str = 'button "发货"', png: bytes = b"\x89PNG fake") -> pb.Observation:
@@ -32,7 +32,7 @@ def test_history_is_append_only_prefix() -> None:
     snapshots.append(json.dumps(ctx.messages(), ensure_ascii=False))
     feedbacks = [
         TurnFeedback(
-            executor="dom",
+            executor="jev",
             subgoal="打开订单 20260308-0001",
             result=ExecResult(status="claimed_done", message="已打开", steps=[PrimitiveStep(action="click")]),
             verifier=VerifierOutput(p_done=0.93, milestone_probs={"open_order": 0.95}),
@@ -40,7 +40,7 @@ def test_history_is_append_only_prefix() -> None:
         TurnFeedback(parse_error="不是合法的 JSON"),
         TurnFeedback(executor="vision", subgoal="点击发货", result=ExecResult(status="error", error_code="env_lost")),
     ]
-    outputs = ['{"action":"dispatch","executor":"dom","subgoal":"打开订单"}', "随便说点什么", '{"action":"finish"}']
+    outputs = ['{"action":"dispatch","executor":"jev","subgoal":"打开订单"}', "随便说点什么", '{"action":"finish"}']
     for out, fb in zip(outputs, feedbacks, strict=True):
         ctx.add_action(out)
         ctx.add_observation(obs("http://app/orders/20260308-0001"), fb)
@@ -51,13 +51,13 @@ def test_history_is_append_only_prefix() -> None:
 
     msgs = ctx.messages()
     assert [m["role"] for m in msgs] == ["system"] + ["user", "assistant"] * 3 + ["user"]
-    assert "dom：读控件列表" in msgs[0]["content"] and "不擅长：iframe、canvas" in msgs[0]["content"]
+    assert "jev：读控件列表" in msgs[0]["content"] and "不擅长：iframe、canvas" in msgs[0]["content"]
     first = msgs[1]["content"][0]["text"]
     assert first.startswith("任务：把订单 20260308-0001 标记为已发货。")
     assert msgs[1]["content"][1]["image_url"]["url"].startswith("data:image/png;base64,")
     second = msgs[3]["content"][0]["text"]
     assert "任务：" not in second
-    assert "dom 执行「打开订单 20260308-0001」，状态 claimed_done，1 步" in second
+    assert "jev 执行「打开订单 20260308-0001」，状态 claimed_done，1 步" in second
     assert "子目标完成度估计：0.93；里程碑：open_order=0.95" in second
     assert "上一回合的输出不合法" in msgs[5]["content"][0]["text"]
     assert "错误 env_lost" in msgs[7]["content"][0]["text"]
@@ -77,7 +77,7 @@ def test_context_limit() -> None:
     ctx.add_observation(obs("http://app/"))
     with pytest.raises(ContextLimitError):
         for _ in range(20):
-            ctx.add_action('{"action":"dispatch","executor":"dom","subgoal":"翻页"}')
+            ctx.add_action('{"action":"dispatch","executor":"jev","subgoal":"翻页"}')
             ctx.add_observation(obs("http://app/", ax="StaticText " * 50))
     assert ctx.tokens <= 1500
 
@@ -85,7 +85,7 @@ def test_context_limit() -> None:
 @pytest.mark.parametrize(
     "text, want",
     [
-        ('{"action":"dispatch","executor":"dom","subgoal":"打开订单","max_steps":4}', Dispatch("dom", "打开订单", 4)),
+        ('{"action":"dispatch","executor":"jev","subgoal":"打开订单","max_steps":4}', Dispatch("jev", "打开订单", 4)),
         ('{"action":"dispatch","executor":"vision","subgoal":" 点击柱状图 "}', Dispatch("vision", "点击柱状图", 6)),
         ('```json\n{"action":"finish","answer":"广州"}\n```', Finish("广州")),
         ('{"action":"finish","answer":12846.5}', Finish("12846.5")),
@@ -102,14 +102,14 @@ def test_parse_action_valid(text, want) -> None:
     [
         ("", "输出为空"),
         ("好的，我先打开订单", "不是合法的 JSON"),
-        ('{"action":"dispatch","executor":"dom","subgoal":"x"} 然后再说', "不是合法的 JSON"),
+        ('{"action":"dispatch","executor":"jev","subgoal":"x"} 然后再说', "不是合法的 JSON"),
         ('["dispatch"]', "JSON 对象"),
         ('{"action":"click"}', "action 须是"),
-        ('{"action":"dispatch","executor":"jev","subgoal":"x"}', "executor 须是"),
-        ('{"action":"dispatch","executor":"dom"}', "缺少 subgoal"),
-        ('{"action":"dispatch","executor":"dom","subgoal":"x","max_steps":0}', "max_steps"),
-        ('{"action":"dispatch","executor":"dom","subgoal":"x","max_steps":true}', "max_steps"),
-        ('{"action":"dispatch","executor":"dom","subgoal":"x","max_steps":"5"}', "max_steps"),
+        ('{"action":"dispatch","executor":"browser","subgoal":"x"}', "executor 须是"),
+        ('{"action":"dispatch","executor":"jev"}', "缺少 subgoal"),
+        ('{"action":"dispatch","executor":"jev","subgoal":"x","max_steps":0}', "max_steps"),
+        ('{"action":"dispatch","executor":"jev","subgoal":"x","max_steps":true}', "max_steps"),
+        ('{"action":"dispatch","executor":"jev","subgoal":"x","max_steps":"5"}', "max_steps"),
         ('{"action":"finish","answer":["a"]}', "answer"),
         ('{"action":"abort"}', "缺少 reason"),
         ('{"action":"finish","answer":"x","confidence":0.9}', "多余的字段"),

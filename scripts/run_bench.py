@@ -39,7 +39,7 @@ async def main() -> None:
     ap.add_argument("--concurrency", type=int, default=8)
     ap.add_argument("--out", default=f"runs/bench-{dt.datetime.now():%Y%m%d-%H%M}")
     ap.add_argument("--envd", default="127.0.0.1:50051")
-    ap.add_argument("--fast", default="dom", choices=["dom", "jev"], help="规则策略里的快执行器")
+    ap.add_argument("--fast", default="jev", choices=["jev", "dom"], help="快执行器；dom 已废弃，只在 Jev 不可用时兜底")
     ap.add_argument("--metrics-port", type=int, default=9465, help="Prometheus 指标端口，0 表示不开")
     ap.add_argument("--report-only", action="store_true", help="不重新运行，只根据已有轨迹生成报告")
     ap.add_argument("--resume", action="store_true", help="跳过输出目录里已有轨迹的任务 × seed，接着跑剩下的")
@@ -57,11 +57,9 @@ async def main() -> None:
 
     if not args.report_only:
         gw = Gateway(GatewayConfig.load(ROOT / "configs" / "models.yaml"))
-        executors = {
-            "dom": DomExecutor(gw),
-            "jev": JevExecutor(gw),
-            "vision": VisionExecutor(gw, role=args.vision_role),
-        }
+        # Planner 只看到一个快执行器和视觉执行器
+        fast = JevExecutor(gw) if args.fast == "jev" else DomExecutor(gw)
+        executors = {args.fast: fast, "vision": VisionExecutor(gw, role=args.vision_role)}
         async with EnvClient(args.envd) as client:
             for cfg in args.configs:
                 policy = TeacherPolicy(gw) if cfg == "teacher" else RuleRouter(cfg, fast=args.fast)

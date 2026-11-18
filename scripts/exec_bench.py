@@ -4,8 +4,8 @@
 输出成功率、执行器自报完成率、单次子目标的花费和耗时、每次模型调用的平均输入 token。
 
 用法（envd 需已启动）：
-  uv run python scripts/exec_bench.py --executor dom --role dom --runs 3
-  uv run python scripts/exec_bench.py --executor dom --role dom_backup --runs 3
+  uv run python scripts/exec_bench.py --runs 3
+  uv run python scripts/exec_bench.py --executor dom --role dom --runs 3   # 已废弃的 dom 执行器，只做对照
 """
 
 import argparse
@@ -67,8 +67,8 @@ async def run_one(client, gw, executor, task_id: str, subgoal: str, max_steps: i
 
 async def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--executor", default="dom", choices=["dom", "jev"])
-    ap.add_argument("--role", default="dom")
+    ap.add_argument("--executor", default="jev", choices=["jev", "dom"], help="dom 已废弃，只做对照")
+    ap.add_argument("--role", default="dom", help="--executor dom 时用的模型角色")
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--max-steps", type=int, default=12)
     ap.add_argument("--concurrency", type=int, default=4)

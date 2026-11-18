@@ -36,7 +36,7 @@ def generation_cost(gen_id: str) -> float:
 async def main() -> None:
     load_dotenv(ROOT / ".env")
     gw = Gateway(GatewayConfig.load(ROOT / "configs" / "models.yaml"))
-    for role in ("dom", "dom_backup"):
+    for role in ("jev_text",):
         r = await gw.chat(role, [{"role": "user", "content": "只回复两个字：收到"}], max_tokens=50)
         billed = generation_cost(r.request_id)
         same = abs(billed - r.cost_usd) < 1e-9

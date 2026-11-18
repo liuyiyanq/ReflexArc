@@ -10,7 +10,7 @@ from reflexarc.planner.prompt import PlannerContext
 from reflexarc.rollout.policy import ScoredRouter
 
 
-def make(task: str, canvas: bool, success: bool, executor: str = "dom") -> Episode:
+def make(task: str, canvas: bool, success: bool, executor: str = "jev") -> Episode:
     turn = PlannerTurn(
         observation_ref="x",
         features={"has_canvas": canvas, "interactive_count": 10},
@@ -47,9 +47,9 @@ def test_cross_fit_learns_canvas_signal() -> None:
 
 
 def test_scored_router_first_dispatch() -> None:
-    cards = [ExecutorCard(name="dom", description=""), ExecutorCard(name="vision", description="")]
+    cards = [ExecutorCard(name="jev", description=""), ExecutorCard(name="vision", description="")]
     router = ScoredRouter(scores={"填表": 0.8, "看图": 0.2}, tau=0.5)
-    for instruction, want in [("填表", "dom"), ("看图", "vision"), ("没见过", "vision")]:
+    for instruction, want in [("填表", "jev"), ("看图", "vision"), ("没见过", "vision")]:
         ctx = PlannerContext(cards=cards, instruction=instruction)
         d = asyncio.run(router.decide(ctx, pb.Observation(), None))
         assert json.loads(d.text)["executor"] == want

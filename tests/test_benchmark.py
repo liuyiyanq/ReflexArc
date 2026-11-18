@@ -47,8 +47,8 @@ def test_wilson(k, n, lo, hi) -> None:
 
 def test_summarize_and_render() -> None:
     eps = [
-        ep("a.x.1", True, 10, ["dom"], 0.001, 0.5),
-        ep("a.x.1", False, 30, ["dom", "vision"], 0.002, 1.5),
+        ep("a.x.1", True, 10, ["jev"], 0.001, 0.5),
+        ep("a.x.1", False, 30, ["jev", "vision"], 0.002, 1.5),
         ep("a.x.2", True, 20, ["vision"], 0.003, 0.7),
         ep("a.x.2", False, 5, [], 0.0, 4.0, env_fail=True),
     ]

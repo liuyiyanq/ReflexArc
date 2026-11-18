@@ -41,7 +41,7 @@ class RuleRouter:
     执行器自报完成就 finish，失败一次后换另一个执行器重试，再失败就 abort。"""
 
     mode: Literal["rule", "fast", "vision"] = "rule"
-    fast: str = "dom"
+    fast: str = "jev"
     vision: str = "vision"
     max_steps: int = 12
 

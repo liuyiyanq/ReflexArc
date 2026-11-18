@@ -31,9 +31,9 @@ def make_episode(writer: TrajectoryWriter, episode_id: str) -> Episode:
                 observation_ref=ref,
                 prompt_tokens=1200,
                 completion_tokens=40,
-                action={"type": "dispatch", "executor": "dom", "subgoal": "打开订单"},
+                action={"type": "dispatch", "executor": "jev", "subgoal": "打开订单"},
                 exec_call=ExecutorCall(
-                    executor="dom",
+                    executor="jev",
                     subgoal="打开订单",
                     status="claimed_done",
                     message="已打开",

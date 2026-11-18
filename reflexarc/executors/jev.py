@@ -13,9 +13,9 @@ from playwright.async_api import Page, async_playwright
 from typesafe_sdk import Choice
 
 from reflexarc.data.schema import Cost, PrimitiveStep
-from reflexarc.executors.base import ExecRequest, ExecResult, ExecutorCard
-from reflexarc.executors.dom import SNAPSHOT_JS, act, add_cost
+from reflexarc.executors.base import ExecRequest, ExecResult, ExecutorCard, add_cost
 from reflexarc.executors.gateway import Gateway
+from reflexarc.executors.page import SNAPSHOT_JS, act
 from reflexarc.rollout.env_client import EnvHandle
 
 # 单次请求里控件选项的上限：64k 上下文足够，控件太多时只保留前面的

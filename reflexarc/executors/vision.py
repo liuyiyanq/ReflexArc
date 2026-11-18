@@ -19,8 +19,7 @@ from playwright.async_api import async_playwright
 
 from reflexarc.data.schema import Cost, PrimitiveStep
 from reflexarc.env.v1 import env_pb2 as pb
-from reflexarc.executors.base import ExecRequest, ExecResult, ExecutorCard
-from reflexarc.executors.dom import add_cost
+from reflexarc.executors.base import ExecRequest, ExecResult, ExecutorCard, add_cost
 from reflexarc.executors.gateway import Gateway
 from reflexarc.rollout.env_client import EnvHandle
 

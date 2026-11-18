@@ -74,8 +74,11 @@ class AgentLoop:
             success=False,
         )
         start = time.monotonic()
+        reset_s = None
         try:
             async with self.client.env(task.id, seed=seed) as env:
+                # 环境就绪耗时：从发出 Reset 到实例可用
+                reset_s = round(time.monotonic() - start, 3)
                 answer = await self._turns(task, env, ep)
                 v = await env.verify(answer=answer)
                 ep.success = v.success
@@ -86,6 +89,8 @@ class AgentLoop:
             log.warning("episode %s %s failed: %s", ep.episode_id, task.id, e)
             ep.failure = ep.failure or Failure(category="env", reason=f"{type(e).__name__}: {str(e)[:200]}")
         ep.reward = {"outcome": 1.0 if ep.success else 0.0, "wall_s": round(time.monotonic() - start, 2)}
+        if reset_s is not None:
+            ep.reward["reset_s"] = reset_s
         self.writer.write(ep)
         return ep
 

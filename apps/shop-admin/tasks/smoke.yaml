@@ -1,0 +1,15 @@
+# 冒烟任务：验证 envd 的完整调用链路
+- id: shop.smoke.ship_001
+  app: shop-admin
+  fixture: tpl_shop_v1
+  instruction: 把订单 20260304-0001 标记为已发货
+  start_url: /orders
+  max_turns: 6
+  tags: [smoke, modal]
+  milestones:
+    - id: open_order
+      check: {type: url_match, pattern: "^/orders/20260304-0001"}
+  checks:
+    - {type: sql, query: "SELECT status FROM orders WHERE order_no = '20260304-0001'", expect: shipped}
+    # 没有误操作其他订单：fixture 里原有 20 个待发货订单
+    - {type: sql, query: "SELECT COUNT(*) FROM orders WHERE status = 'paid'", expect: 19}

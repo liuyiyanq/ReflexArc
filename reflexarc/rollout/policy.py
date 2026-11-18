@@ -6,7 +6,7 @@
 """
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 from reflexarc.env.v1 import env_pb2 as pb
@@ -72,6 +72,30 @@ class RuleRouter:
             executor = self.vision
         else:
             executor = self.vision if needs_vision(obs) else self.fast
+        return dump(
+            {"action": "dispatch", "executor": executor, "subgoal": ctx.instruction, "max_steps": self.max_steps}
+        )
+
+
+@dataclass
+class ScoredRouter(RuleRouter):
+    """路由小模型基线：第一次派发按“快执行器成功概率”是否达到阈值决定派给谁，之后的回退与规则路由相同。
+
+    scores 以任务指令为键（Planner 上下文里只有指令，没有任务 id）。
+    """
+
+    scores: dict[str, float] = field(default_factory=dict)
+    tau: float = 0.5
+
+    @property
+    def name(self) -> str:
+        return f"score-router@{self.tau:g}"
+
+    def _decide(self, ctx: PlannerContext, obs: pb.Observation, last: TurnFeedback | None) -> str:
+        if last is not None:
+            return super()._decide(ctx, obs, last)
+        p = self.scores.get(ctx.instruction, 0.0)
+        executor = self.fast if p >= self.tau else self.vision
         return dump(
             {"action": "dispatch", "executor": executor, "subgoal": ctx.instruction, "max_steps": self.max_steps}
         )

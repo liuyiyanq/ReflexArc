@@ -1,0 +1,19 @@
+# GPU 窗口 1：单卡 4090 训练 Verifier（VER-03）；samples 指向 VER-02 产出的带版本号样本集；v2 提示词不带执行器自报文字，只给状态
+base_model: Qwen/Qwen3-VL-2B-Instruct
+samples: runs/ver02/samples.jsonl
+# 留出集（val / test 任务）只用于评估，截图来自 jev 基线的三组轨迹
+heldout: runs/ver02-heldout/samples.jsonl
+shots: [runs/ver01-jev/teacher, runs/ver01-jev/rule, runs/bench-jev/fast, runs/bench-jev/rule, runs/bench-jev/vision]
+out_dir: runs/verifier-v2
+lora_r: 16
+lora_alpha: 32
+lr: 0.0002
+epochs: 2
+batch_size: 4
+grad_accum: 4
+max_pixels: 368640
+hard_negative_upsample: 3
+val_ratio: 0.2
+device: cuda
+dtype: bfloat16
+prompt_message: false

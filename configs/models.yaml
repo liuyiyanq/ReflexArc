@@ -19,6 +19,12 @@ platforms:
     api_key_env: TYPESAFE_API_KEY
     rate_per_s: 10
     burst: 20
+  # GPU 窗口：本机 vLLM 起的 OpenAI 兼容服务，评测自训 Planner 用。vllm serve 不加 --api-key 时不校验，环境变量填任意值即可
+  local_vllm:
+    base_url: http://127.0.0.1:8000/v1
+    api_key_env: LOCAL_VLLM_API_KEY
+    rate_per_s: 50
+    burst: 50
 
 roles:
   # 已废弃：dom 执行器（reflexarc/executors/dom.py）用的两个角色，只在 Jev 不可用时临时兜底
@@ -78,3 +84,7 @@ roles:
   teacher:
     platform: openrouter
     model: qwen/qwen3-vl-235b-a22b-instruct
+  # 自训 Planner（SFT / GRPO 之后），vllm serve 时用 --served-model-name planner；成本按 GPU 时间另算
+  planner:
+    platform: local_vllm
+    model: planner

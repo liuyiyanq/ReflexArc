@@ -47,6 +47,11 @@ async def main() -> None:
     ap.add_argument("--split", choices=SPLITS, help="只跑划分清单（apps/splits.yaml）里这个集合的任务")
     ap.add_argument("--repeats", type=int, default=1)
     ap.add_argument("--vision-role", default="vision", help="视觉执行器使用的模型角色（configs/models.yaml）")
+    ap.add_argument(
+        "--planner-role",
+        default="teacher",
+        help="teacher 配置用的 Planner 角色；评测自训 Planner 时用 planner（本机 vLLM）",
+    )
     ap.add_argument("--concurrency", type=int, default=8)
     ap.add_argument("--out", default=f"runs/bench-{dt.datetime.now():%Y%m%d-%H%M}")
     ap.add_argument("--envd", default="127.0.0.1:50051")
@@ -101,7 +106,7 @@ async def main() -> None:
                 if tau is not None:
                     policy = VerifierRouter(mode=args.verifier_first, fast=args.fast, tau=tau, veto=args.verifier_veto)
                 elif sub == "teacher":
-                    policy = TeacherPolicy(gw)
+                    policy = TeacherPolicy(gw, role=args.planner_role, name=args.planner_role)
                 else:
                     policy = RuleRouter(sub, fast=args.fast)
                 loop = AgentLoop(

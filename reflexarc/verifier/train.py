@@ -3,7 +3,7 @@
   uv run --extra train python -m reflexarc.verifier.train --config configs/verifier.tiny.yaml
 
 评估指标：准确率、误判完成率（真实未完成却判为完成的比例，代价最大）、ECE；
-并与“直接相信执行器自报 claimed_done”的结果对比。
+并与“直接相信执行器自报 claimed_done”的结果对比。配置了 heldout 时，再用验证集上拟合的温度评估留出集。
 """
 
 import argparse
@@ -26,6 +26,8 @@ class TrainConfig:
     samples: str
     shots: list[str]
     out_dir: str
+    # 留出集样本（val / test 任务），只评估不训练；为空则不评估
+    heldout: str = ""
     lora_r: int = 16
     lora_alpha: int = 32
     lr: float = 2e-4
@@ -90,6 +92,31 @@ def fit_temperature(logits: torch.Tensor, labels: torch.Tensor) -> float:
     return float(log_t.exp().clamp(0.05, 20))
 
 
+def eval_report(samples: list[VerifierSample], logits: torch.Tensor, temperature: float, threshold: float) -> dict:
+    """校准后的整体指标、按标签来源拆分、与直接信执行器的对比。
+
+    另单列“执行器超步数但 teacher 判完成”的样本：B8 抽检里这一类的 teacher 标签最可疑，单独看 Verifier 是否认同。
+    留出集里这一类很少，主要看验证集上的数。
+    """
+    probs = [float(torch.sigmoid(x / temperature)) for x in logits]
+
+    def subset(keep) -> dict:
+        idx = [i for i, s in enumerate(samples) if keep(s)]
+        return metrics([probs[i] for i in idx], [samples[i].label for i in idx], threshold)
+
+    labels = [s.label for s in samples]
+    trust = [1.0 if s.status == "claimed_done" else 0.0 for s in samples]
+    sources = sorted({s.label_source for s in samples})
+    return {
+        "calibrated": subset(lambda s: True),
+        "trust_executor": metrics(trust, labels, 0.5),
+        "by_source": {src: subset(lambda s, src=src: s.label_source == src) for src in sources},
+        "step_limit_teacher_done": subset(
+            lambda s: s.status == "step_limit" and s.label_source == "teacher" and s.label == 1
+        ),
+    }
+
+
 @torch.no_grad()
 def predict(model: Verifier, collate: Collator, samples: list, cfg: TrainConfig) -> torch.Tensor:
     model.eval()
@@ -151,7 +178,13 @@ def train(cfg: TrainConfig) -> dict:
         "val_raw": metrics(raw, labels, cfg.threshold),
         "val_calibrated": metrics(calibrated, labels, cfg.threshold),
         "val_trust_executor": metrics(trust, labels, 0.5),
+        "val_detail": eval_report(val_set, logits, temperature, cfg.threshold),
     }
+    if cfg.heldout:
+        heldout = read_jsonl(Path(cfg.heldout))
+        if cfg.max_samples:
+            heldout = random.Random(cfg.seed).sample(heldout, min(cfg.max_samples, len(heldout)))
+        report["heldout"] = eval_report(heldout, predict(model, collate, heldout, cfg), temperature, cfg.threshold)
     out = Path(cfg.out_dir)
     model.save(out, temperature)
     (out / "metrics.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))

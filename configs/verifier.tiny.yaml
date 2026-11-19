@@ -1,7 +1,8 @@
 # 本地 CPU 冒烟：极小的随机初始化 Qwen3-VL，几条样本，走通训练、校准、评估、保存的完整流程（INF-05）
 base_model: trl-internal-testing/tiny-Qwen3VLForConditionalGeneration
 samples: runs/ver02-tiny/samples.jsonl
-shots: [runs/teacher-smoke, runs/bench-m3-attr/rule]
+heldout: runs/ver02-heldout/samples.jsonl
+shots: [runs/teacher-smoke, runs/bench-m3-attr/rule, runs/bench-jev/fast, runs/bench-jev/rule, runs/bench-jev/vision]
 out_dir: runs/verifier-tiny
 lora_r: 4
 lora_alpha: 8

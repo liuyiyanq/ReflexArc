@@ -111,6 +111,29 @@ def test_verifier_metrics() -> None:
     assert {x.task_id for x in train}.isdisjoint({x.task_id for x in val}) and len(val) == 2
 
 
+def test_eval_report() -> None:
+    torch = pytest.importorskip("torch")
+    from reflexarc.verifier.labels import VerifierSample
+    from reflexarc.verifier.train import eval_report
+
+    def s(status: str, source: str, label: int) -> VerifierSample:
+        return VerifierSample("i", "e", 0, "t", "", "", "jev", status, "", "a", "b", label=label, label_source=source)
+
+    samples = [
+        s("claimed_done", "task", 1),
+        s("claimed_done", "teacher", 0),
+        s("step_limit", "teacher", 1),
+        s("step_limit", "teacher", 1),
+    ]
+    # 最后一条正样本 logit 为负，判错
+    r = eval_report(samples, torch.tensor([5.0, -5.0, 5.0, -0.5]), 2.0, 0.5)
+    assert r["calibrated"]["n"] == 4 and r["calibrated"]["accuracy"] == 0.75
+    assert set(r["by_source"]) == {"task", "teacher"} and r["by_source"]["teacher"]["n"] == 3
+    assert r["step_limit_teacher_done"]["n"] == 2 and r["step_limit_teacher_done"]["accuracy"] == 0.5
+    # 直接信执行器：误报完成的负样本和超步数的正样本都判错
+    assert r["trust_executor"]["accuracy"] == 0.25
+
+
 def test_sft_conversation_and_mask() -> None:
     pytest.importorskip("torch")
     from reflexarc.executors.base import ExecutorCard

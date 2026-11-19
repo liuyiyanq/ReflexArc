@@ -19,6 +19,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import yaml
+from dotenv import load_dotenv
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopMetrics, AgentLoopOutput, register
 from verl.trainer.ppo.core_algos import ADV_ESTIMATOR_REGISTRY, register_adv_est
 
@@ -56,6 +57,8 @@ class RLConfig:
     verifier_url: str = ""
     trajectories: str = "runs/rl-rollouts"
     split: str = "rl"
+    # 同一任务的 G 条轨迹挤在同一个应用池里排队，180 秒的默认超时不够，超时会被当成环境异常剔除
+    reset_timeout_s: float = 1800.0
 
     @classmethod
     def load(cls) -> "RLConfig":
@@ -87,13 +90,15 @@ async def get_resources() -> Resources:
     global _resources
     async with _resources_lock:
         if _resources is None:
+            # verl 的 worker 是独立进程，API key 要在这里从仓库根目录的 .env 读进来
+            load_dotenv(Path(".env"))
             cfg = RLConfig.load()
             gw = Gateway(GatewayConfig.load(Path(cfg.models)))
             latency, refs = load_refs(Path(cfg.reward_refs))
             _resources = Resources(
                 cfg=cfg,
                 tasks=load_tasks(),
-                client=EnvClient(cfg.envd),
+                client=EnvClient(cfg.envd, reset_timeout=cfg.reset_timeout_s),
                 gateway=gw,
                 executors={"jev": JevExecutor(gw), "vision": VisionExecutor(gw)},
                 verifier=HttpVerifier(cfg.verifier_url) if cfg.verifier_url else None,

@@ -5,7 +5,9 @@
 #   MODEL=runs/sft-merged STEPS=5 EXP=smoke bash scripts/gpu/rl_train.sh
 #
 # 前置：envd 已起（configs/rl.yaml 的 envd 地址）、Verifier 服务已起（verifier_url，可留空）、
-#      runs/rl-data/{train,val}.parquet 已生成（scripts/rl_dataset.py）、rl 环境已装（UV_PROJECT_ENVIRONMENT）。
+#      runs/rl-data/{train,val}.parquet 已生成（scripts/rl_dataset.py）、rl 环境已装（UV_PROJECT_ENVIRONMENT）、
+#      仓库根目录有 .env；国内机器先 source /data/proxy.sh（TypeSafe 对中国大陆返回 451，见 docs/gpu-window.md）。
+#      envd 用 configs/envd.soak.yaml（每个应用最多 8 个实例）：同一任务的 G 条轨迹会挤在同一个池子里。
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -16,6 +18,8 @@ cd "$(dirname "$0")/../.."
 : "${EXP:=grpo}"
 export REFLEXARC_RL_CONFIG="${REFLEXARC_RL_CONFIG:-configs/rl.yaml}"
 export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-/data/venv-rl}"
+# FlashInfer 的采样算子启动时要用 nvcc 现编，租来的机器只有驱动没有 CUDA 工具链，退回 PyTorch 采样
+export VLLM_USE_FLASHINFER_SAMPLER=0
 
 uv run --frozen --extra rl python -m verl.trainer.main_ppo \
   algorithm.adv_estimator=grpo_drop_env \

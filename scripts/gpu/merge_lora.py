@@ -3,7 +3,8 @@
   UV_PROJECT_ENVIRONMENT=/data/venv-rl uv run --extra rl python scripts/gpu/merge_lora.py \
       --base Qwen/Qwen3-VL-4B-Instruct --lora runs/sft-v1/lora --out runs/sft-merged
 
-在 rl 环境里合并，保存出来的配置和 verl 用的 transformers 版本一致。合并后用同一条输入对比合并前后的 logits。
+在 rl 环境里合并，保存出来的配置和 verl 用的 transformers 版本一致。
+合并和校验都在 fp32 下做（bf16 下合并本身的舍入误差就能让 logits 差到 1 以上，校验不出问题），保存时再转成 --dtype。
 """
 
 import argparse
@@ -24,7 +25,7 @@ def main() -> None:
     dtype = getattr(torch, args.dtype)
 
     processor = AutoProcessor.from_pretrained(args.base)
-    base = AutoModelForImageTextToText.from_pretrained(args.base, dtype=dtype, use_safetensors=True)
+    base = AutoModelForImageTextToText.from_pretrained(args.base, dtype=torch.float32, use_safetensors=True)
     model = PeftModel.from_pretrained(base, args.lora).eval()
     probe = processor.tokenizer("任务：把订单发货。", return_tensors="pt")
     with torch.no_grad():
@@ -32,12 +33,11 @@ def main() -> None:
         merged = model.merge_and_unload()
         after = merged(**probe).logits.float()
     diff = (before - after).abs().max().item()
-    tol = 1e-3 if dtype == torch.float32 else 0.1
-    if diff > tol:
-        raise SystemExit(f"合并前后 logits 最大差 {diff:.4g}，超过 {tol}")
+    if diff > 1e-2:
+        raise SystemExit(f"合并前后 logits 最大差 {diff:.4g}，超过 1e-2")
 
     out = Path(args.out)
-    merged.save_pretrained(out, safe_serialization=True)
+    merged.to(dtype).save_pretrained(out, safe_serialization=True)
     processor.save_pretrained(out)
     print(f"已合并到 {out}，合并前后 logits 最大差 {diff:.2g}")
 

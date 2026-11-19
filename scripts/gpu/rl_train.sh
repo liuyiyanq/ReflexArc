@@ -27,6 +27,7 @@ uv run --frozen --extra rl python -m verl.trainer.main_ppo \
   data.max_response_length=12288 \
   data.filter_overlong_prompts=false \
   data.return_raw_chat=true \
+  +data.mm_processor_kwargs.max_pixels=368640 \
   actor_rollout_ref.model.path="$MODEL" \
   actor_rollout_ref.model.lora_rank=16 \
   actor_rollout_ref.model.lora_alpha=32 \

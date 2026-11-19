@@ -29,6 +29,8 @@ type LaunchConfig struct {
 	TimeZone string
 	Lang     string
 	Headless bool
+	// NoSandbox 关掉 Chromium 的进程沙箱；以 root 运行时 Chromium 不加它就拒绝启动（GPU 机器上 envd 以 root 运行）
+	NoSandbox bool
 }
 
 // DefaultLaunchConfig 返回与观测规格一致的默认参数.
@@ -41,6 +43,7 @@ func DefaultLaunchConfig(chromePath, workDir string) LaunchConfig {
 		TimeZone:   "Asia/Shanghai",
 		Lang:       "zh-CN",
 		Headless:   true,
+		NoSandbox:  os.Geteuid() == 0,
 	}
 }
 
@@ -158,6 +161,9 @@ func chromeArgs(cfg LaunchConfig, dataDir, proxyAddr string) []string {
 	if cfg.Headless {
 		// headless 的虚拟屏幕默认只有 800 高，窗口会被压扁；给足屏幕再按内容区定尺寸
 		args = append(args, "--headless=new", "--screen-info={1920x1200}")
+	}
+	if cfg.NoSandbox {
+		args = append(args, "--no-sandbox")
 	}
 	return append(args, "about:blank")
 }

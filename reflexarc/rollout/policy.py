@@ -1,6 +1,7 @@
 """Planner 策略：每回合根据上下文输出一个动作 JSON（原始文本）。
 
 - RuleRouter：规则路由基线；mode="fast" / "vision" 分别是全程快执行器、全程视觉两个基线
+- ScoredRouter：路由小模型基线；VerifierRouter：Verifier 固定阈值路由基线
 - TeacherPolicy：用 OpenRouter 上的强模型充当 Planner（teacher 模式）
 训练好的 Planner（vLLM）在 M4 接入，同样实现 Policy 协议。
 """
@@ -98,6 +99,37 @@ class ScoredRouter(RuleRouter):
         executor = self.fast if p >= self.tau else self.vision
         return dump(
             {"action": "dispatch", "executor": executor, "subgoal": ctx.instruction, "max_steps": self.max_steps}
+        )
+
+
+@dataclass
+class VerifierRouter(RuleRouter):
+    """固定阈值路由基线（架构文档 8.4）：第一次派发与 mode 对应的基线相同（默认快执行器），
+    之后以 Verifier 的 p_done 代替执行器自报：p_done ≥ τ 就 finish，否则或执行器报错时切视觉，视觉也不行就 abort。
+
+    没有 Verifier 输出时退回到相信执行器自报。
+    """
+
+    mode: Literal["rule", "fast", "vision"] = "fast"
+    tau: float = 0.5
+
+    @property
+    def name(self) -> str:
+        return f"verifier-router@{self.tau:g}"
+
+    def _decide(self, ctx: PlannerContext, obs: pb.Observation, last: TurnFeedback | None) -> str:
+        if last is None or last.result is None:
+            return super()._decide(ctx, obs, last)
+        r = last.result
+        p = last.verifier.p_done if last.verifier is not None else float(r.status == "claimed_done")
+        if not r.error_code and p >= self.tau:
+            return dump({"action": "finish", "answer": r.message})
+        if last.executor == self.vision:
+            return dump(
+                {"action": "abort", "reason": f"视觉执行器未完成：{r.status} {r.error_code or ''}，p_done={p:.2f}"}
+            )
+        return dump(
+            {"action": "dispatch", "executor": self.vision, "subgoal": ctx.instruction, "max_steps": self.max_steps}
         )
 
 

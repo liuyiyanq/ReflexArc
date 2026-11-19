@@ -82,14 +82,19 @@ class Collator:
         raise FileNotFoundError(ref)
 
     def __call__(self, batch: list[VerifierSample]) -> tuple[dict, torch.Tensor]:
-        texts, images = [], []
+        images = [[self.image(s.before_ref), self.image(s.after_ref)] for s in batch]
+        labels = torch.tensor([float(s.label) for s in batch])
+        return self.encode(batch, images), labels
+
+    def encode(self, batch: list[VerifierSample], images: list[list[Image.Image]]) -> dict:
+        """images 与 batch 一一对应，每条是 [执行前, 执行后]；在线服务直接传截图，不经过截图目录。"""
+        texts = []
         for s in batch:
             prompt = build_prompt(s, self.with_message)
             msgs = [
                 {"role": "user", "content": [{"type": "image"}, {"type": "image"}, {"type": "text", "text": prompt}]}
             ]
             texts.append(self.processor.apply_chat_template(msgs, add_generation_prompt=False, tokenize=False))
-            images.append([self.image(s.before_ref), self.image(s.after_ref)])
         inputs = self.processor(
             text=texts,
             images=images,
@@ -97,5 +102,4 @@ class Collator:
             padding=True,
             images_kwargs={"size": {"longest_edge": self.max_pixels, "shortest_edge": 56 * 56}},
         )
-        labels = torch.tensor([float(s.label) for s in batch])
-        return dict(inputs), labels
+        return dict(inputs)

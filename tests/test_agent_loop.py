@@ -4,14 +4,14 @@ from pathlib import Path
 
 import pytest
 
-from reflexarc.data.schema import Cost
+from reflexarc.data.schema import Cost, VerifierOutput
 from reflexarc.data.tasks import TaskSpec, load_tasks
 from reflexarc.data.writer import TrajectoryWriter, read_episodes
 from reflexarc.env.v1 import env_pb2 as pb
 from reflexarc.executors.base import ExecResult, ExecutorCard
 from reflexarc.executors.gateway import Gateway, GatewayConfig
 from reflexarc.rollout.loop import AgentLoop, LoopConfig, episode_cost
-from reflexarc.rollout.policy import Decision, RuleRouter
+from reflexarc.rollout.policy import Decision, RuleRouter, VerifierRouter
 from reflexarc.rollout.runner import run_batch
 
 TASK = TaskSpec(
@@ -72,7 +72,7 @@ class FakeExecutor:
         return self.results.pop(0) if self.results else ExecResult(status="claimed_done", message="完成")
 
 
-def make_loop(tmp_path: Path, client, fast_results, vision_results, policy=None):
+def make_loop(tmp_path: Path, client, fast_results, vision_results, policy=None, verifier=None):
     gw = Gateway(GatewayConfig(platforms={}, roles={}))
     executors = {"jev": FakeExecutor("jev", fast_results), "vision": FakeExecutor("vision", vision_results)}
     loop = AgentLoop(
@@ -81,6 +81,7 @@ def make_loop(tmp_path: Path, client, fast_results, vision_results, policy=None)
         executors,
         gw,
         TrajectoryWriter(tmp_path),
+        verifier=verifier,
         cfg=LoopConfig(code_commit="test"),
     )
     return loop, executors
@@ -173,3 +174,80 @@ def test_baseline_modes(tmp_path, mode, features, want) -> None:
     ep = asyncio.run(loop.run(TASK, seed=1))
     assert ep.turns[0].exec_call.executor == want
     assert ep.model_ckpt == {"fast": "all-fast", "vision": "all-vision"}[mode]
+
+
+class FakeVerifier:
+    def __init__(self, probs: list[float]) -> None:
+        self.probs = probs
+        self.instructions: list[str] = []
+
+    async def score(self, instruction, subgoal, before, after, result):
+        self.instructions.append(instruction)
+        return VerifierOutput(p_done=self.probs.pop(0))
+
+
+@pytest.mark.parametrize(
+    "fast_results, vision_results, probs, want_calls, want_answer",
+    [
+        ([done("答案")], [], [0.9], ["jev"], "答案"),
+        ([done()], [done("视觉答案")], [0.2, 0.8], ["jev", "vision"], "视觉答案"),
+        ([ExecResult(status="step_limit", message="没做完")], [], [0.8], ["jev"], "没做完"),
+        ([ExecResult(status="error", error_code="timeout")], [done()], [0.9, 0.9], ["jev", "vision"], "完成"),
+        ([done()], [done()], [0.3, 0.4], ["jev", "vision"], None),
+    ],
+)
+def test_verifier_router(tmp_path, fast_results, vision_results, probs, want_calls, want_answer) -> None:
+    client = FakeClient(features=pb.PageFeatures(has_canvas=True))
+    verifier = FakeVerifier(list(probs))
+    loop, _ = make_loop(
+        tmp_path, client, fast_results, vision_results, policy=VerifierRouter(tau=0.5), verifier=verifier
+    )
+    ep = asyncio.run(loop.run(TASK, seed=1))
+    assert [t.exec_call.executor for t in ep.turns if t.exec_call] == want_calls, "默认先派快执行器，与页面特征无关"
+    assert [t.verifier.p_done for t in ep.turns if t.verifier] == pytest.approx(probs)
+    assert verifier.instructions == [TASK.instruction] * len(want_calls)
+    final = ep.turns[-1].action
+    if want_answer is None:
+        assert final["action"] == "abort" and ep.failure.category == "plan"
+    else:
+        assert final == {"action": "finish", "answer": want_answer}
+    assert ep.model_ckpt == "verifier-router-fast@0.5"
+
+
+@pytest.mark.parametrize(
+    "features, fast_results, vision_results, probs, want_calls, want_action",
+    [
+        (pb.PageFeatures(has_canvas=True), [], [done()], [0.9], ["vision"], "finish"),
+        (pb.PageFeatures(), [done()], [done()], [0.2, 0.8], ["jev", "vision"], "finish"),
+        (pb.PageFeatures(has_canvas=True), [], [done(), done()], [0.2, 0.3], ["vision", "vision"], "abort"),
+        (pb.PageFeatures(), [ExecResult(status="error", error_code="timeout")], [], [0.9], ["jev"], "abort"),
+    ],
+)
+def test_verifier_router_rule_mode(tmp_path, features, fast_results, vision_results, probs, want_calls, want_action):
+    """rule 模式与规则路由的派发、重试完全相同，只是完成与否看 p_done。"""
+    loop, _ = make_loop(
+        tmp_path,
+        FakeClient(features=features),
+        fast_results,
+        vision_results,
+        policy=VerifierRouter(mode="rule", tau=0.5),
+        verifier=FakeVerifier(list(probs)),
+    )
+    ep = asyncio.run(loop.run(TASK, seed=1))
+    assert [t.exec_call.executor for t in ep.turns if t.exec_call] == want_calls
+    assert ep.turns[-1].action["action"] == want_action
+
+
+def test_verifier_router_veto(tmp_path) -> None:
+    """只否决模式：超步数时即使 p_done 高也不 finish。"""
+    loop, _ = make_loop(
+        tmp_path,
+        FakeClient(),
+        [ExecResult(status="step_limit")],
+        [done()],
+        policy=VerifierRouter(mode="rule", tau=0.5, veto=True),
+        verifier=FakeVerifier([0.9, 0.9]),
+    )
+    ep = asyncio.run(loop.run(TASK, seed=1))
+    assert [t.exec_call.executor for t in ep.turns if t.exec_call] == ["jev", "vision"]
+    assert ep.model_ckpt == "verifier-router-rule-veto@0.5"

@@ -1,7 +1,7 @@
 """Agent Loop：一条轨迹的完整循环（架构文档第 3 节）。
 
 Reset → Observe → [Planner 决策 → dispatch 给执行器 → Observe → Verifier] × N → Verify → Release
-最终成功以 envd 的 Verify 为准；Verifier 只影响过程奖励，M3 之前可以不接。
+最终成功以 envd 的 Verify 为准；Verifier 的输出回给 Planner，也供阈值路由使用。
 """
 
 import logging
@@ -33,7 +33,7 @@ ENV_ERROR_CODES = {"env_lost", "upstream_unavailable", "budget_exceeded"}
 
 class Verifier(Protocol):
     async def score(
-        self, subgoal: str, before: pb.Observation, after: pb.Observation, result: ExecResult
+        self, instruction: str, subgoal: str, before: pb.Observation, after: pb.Observation, result: ExecResult
     ) -> VerifierOutput: ...
 
 
@@ -160,7 +160,7 @@ class AgentLoop:
             record.milestones_after = milestones_of(obs)
             verifier_out = None
             if self.verifier is not None:
-                verifier_out = await self.verifier.score(action.subgoal, before, obs, result)
+                verifier_out = await self.verifier.score(task.instruction, action.subgoal, before, obs, result)
                 record.verifier = verifier_out
             feedback = TurnFeedback(
                 executor=action.executor, subgoal=action.subgoal, result=result, verifier=verifier_out

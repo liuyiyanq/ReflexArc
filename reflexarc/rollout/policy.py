@@ -1,12 +1,13 @@
 """Planner 策略：每回合根据上下文输出一个动作 JSON（原始文本）。
 
 - RuleRouter：规则路由基线；mode="fast" / "vision" 分别是全程快执行器、全程视觉两个基线
+- ScoredRouter：路由小模型基线；VerifierRouter：Verifier 固定阈值路由基线
 - TeacherPolicy：用 OpenRouter 上的强模型充当 Planner（teacher 模式）
 训练好的 Planner（vLLM）在 M4 接入，同样实现 Policy 协议。
 """
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal, Protocol
 
 from reflexarc.env.v1 import env_pb2 as pb
@@ -98,6 +99,44 @@ class ScoredRouter(RuleRouter):
         executor = self.fast if p >= self.tau else self.vision
         return dump(
             {"action": "dispatch", "executor": executor, "subgoal": ctx.instruction, "max_steps": self.max_steps}
+        )
+
+
+@dataclass
+class VerifierRouter(RuleRouter):
+    """固定阈值路由基线（架构文档 8.4），用 Verifier 的 p_done 代替执行器自报。没有 Verifier 输出时退回到相信自报。
+
+    - mode="fast"（架构文档的定义）：先派快执行器；p_done ≥ τ 就 finish，否则或执行器报错时切视觉，视觉也不行就 abort。
+    - mode="rule"：派发和重试都与规则路由相同，只把“自报完成”换成“p_done ≥ τ”，用来单独衡量 Verifier 的作用。
+    - veto=True：Verifier 只能否决执行器的“自报完成”，不能把超步数之类的结果升级成完成。
+    """
+
+    mode: Literal["rule", "fast", "vision"] = "fast"
+    tau: float = 0.5
+    veto: bool = False
+
+    @property
+    def name(self) -> str:
+        return f"verifier-router-{self.mode}{'-veto' if self.veto else ''}@{self.tau:g}"
+
+    def _decide(self, ctx: PlannerContext, obs: pb.Observation, last: TurnFeedback | None) -> str:
+        if last is None or last.result is None:
+            return super()._decide(ctx, obs, last)
+        r = last.result
+        p = last.verifier.p_done if last.verifier is not None else float(r.status == "claimed_done")
+        if self.veto and r.status != "claimed_done":
+            p = 0.0
+        if self.mode == "rule":
+            status = "claimed_done" if not r.error_code and p >= self.tau else "verifier_rejected"
+            return super()._decide(ctx, obs, replace(last, result=replace(r, status=status)))
+        if not r.error_code and p >= self.tau:
+            return dump({"action": "finish", "answer": r.message})
+        if last.executor == self.vision:
+            return dump(
+                {"action": "abort", "reason": f"视觉执行器未完成：{r.status} {r.error_code or ''}，p_done={p:.2f}"}
+            )
+        return dump(
+            {"action": "dispatch", "executor": self.vision, "subgoal": ctx.instruction, "max_steps": self.max_steps}
         )
 
 

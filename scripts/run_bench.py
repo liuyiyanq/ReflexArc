@@ -2,6 +2,9 @@
 
 用法（envd 需已启动）：
   uv run python scripts/run_bench.py --configs fast vision rule --repeats 1 --out runs/bench-m2
+
+Verifier 阈值路由（Verifier 服务需已启动，见 reflexarc/verifier/server.py），每个 τ 单独跑一份：
+  uv run python scripts/run_bench.py --configs verifier --taus 0.3 0.5 0.7 --split val --out runs/ver04-val
 """
 
 import argparse
@@ -22,11 +25,19 @@ from reflexarc.executors.vision import VisionExecutor
 from reflexarc.obs import setup_logging, start_metrics
 from reflexarc.rollout.env_client import EnvClient
 from reflexarc.rollout.loop import AgentLoop, LoopConfig
-from reflexarc.rollout.policy import RuleRouter, TeacherPolicy
+from reflexarc.rollout.policy import RuleRouter, TeacherPolicy, VerifierRouter
 from reflexarc.rollout.runner import run_batch
+from reflexarc.verifier.client import HttpVerifier
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIG_NAMES = {"fast": "全程快执行器", "vision": "全程视觉", "rule": "规则路由", "teacher": "teacher"}
+FIRST = {"fast": "快执行器", "rule": "按规则选"}
+CONFIG_NAMES = {
+    "fast": "全程快执行器",
+    "vision": "全程视觉",
+    "rule": "规则路由",
+    "teacher": "teacher",
+    "verifier": "Verifier 阈值路由",
+}
 
 
 async def main() -> None:
@@ -43,6 +54,15 @@ async def main() -> None:
     ap.add_argument("--metrics-port", type=int, default=9465, help="Prometheus 指标端口，0 表示不开")
     ap.add_argument("--report-only", action="store_true", help="不重新运行，只根据已有轨迹生成报告")
     ap.add_argument("--resume", action="store_true", help="跳过输出目录里已有轨迹的任务 × seed，接着跑剩下的")
+    ap.add_argument("--verifier-url", default="http://127.0.0.1:8601")
+    ap.add_argument("--taus", nargs="+", type=float, default=[0.5], help="Verifier 阈值路由的 τ，每个值单独跑一份")
+    ap.add_argument(
+        "--verifier-first",
+        choices=["fast", "rule"],
+        default="fast",
+        help="阈值路由的第一次派发：fast 一律先派快执行器（架构文档的定义），rule 按页面特征选，与规则路由相同",
+    )
+    ap.add_argument("--verifier-veto", action="store_true", help="Verifier 只能否决执行器的自报完成，不能升级超步数")
     args = ap.parse_args()
 
     setup_logging()
@@ -54,30 +74,56 @@ async def main() -> None:
         split_of = Manifest.load().task_splits(tasks)
         tasks = {k: t for k, t in tasks.items() if split_of.get(k) == args.split}
     jobs = [(tasks[k], seed) for seed in range(args.repeats) for k in sorted(tasks)]
+    # (输出子目录, 报告里的名字, τ)；verifier 按每个 τ 展开
+    runs = [
+        (
+            f"verifier-{args.verifier_first}{'-veto' if args.verifier_veto else ''}-{t:g}",
+            f"{CONFIG_NAMES[c]}（先{FIRST[args.verifier_first]}{'，只否决' if args.verifier_veto else ''}）τ={t:g}",
+            t,
+        )
+        if c == "verifier"
+        else (c, CONFIG_NAMES[c], None)
+        for c in args.configs
+        for t in (args.taus if c == "verifier" else [None])
+    ]
 
     if not args.report_only:
         gw = Gateway(GatewayConfig.load(ROOT / "configs" / "models.yaml"))
         # Planner 只看到一个快执行器和视觉执行器
         fast = JevExecutor(gw) if args.fast == "jev" else DomExecutor(gw)
         executors = {args.fast: fast, "vision": VisionExecutor(gw, role=args.vision_role)}
+        verifier = None
+        if "verifier" in args.configs:
+            verifier = HttpVerifier(args.verifier_url)
+            print(f"Verifier 服务：{verifier.health()}", flush=True)
         async with EnvClient(args.envd) as client:
-            for cfg in args.configs:
-                policy = TeacherPolicy(gw) if cfg == "teacher" else RuleRouter(cfg, fast=args.fast)
+            for sub, label, tau in runs:
+                if tau is not None:
+                    policy = VerifierRouter(mode=args.verifier_first, fast=args.fast, tau=tau, veto=args.verifier_veto)
+                elif sub == "teacher":
+                    policy = TeacherPolicy(gw)
+                else:
+                    policy = RuleRouter(sub, fast=args.fast)
                 loop = AgentLoop(
-                    client, policy, executors, gw, TrajectoryWriter(out / cfg), cfg=LoopConfig(split="bench")
+                    client,
+                    policy,
+                    executors,
+                    gw,
+                    TrajectoryWriter(out / sub),
+                    verifier=verifier if tau is not None else None,
+                    cfg=LoopConfig(split="bench"),
                 )
                 todo = jobs
-                if args.resume and (out / cfg / EPISODES_FILE).exists():
-                    done = {(e.task_id, e.seed) for e in read_episodes(out / cfg)}
+                if args.resume and (out / sub / EPISODES_FILE).exists():
+                    done = {(e.task_id, e.seed) for e in read_episodes(out / sub)}
                     todo = [(t, s) for t, s in jobs if (t.id, s) not in done]
-                    print(f"{CONFIG_NAMES[cfg]}：已有 {len(jobs) - len(todo)} 条，续跑 {len(todo)} 条", flush=True)
+                    print(f"{label}：已有 {len(jobs) - len(todo)} 条，续跑 {len(todo)} 条", flush=True)
                 eps = await run_batch(loop, todo, args.concurrency)
                 ok = sum(e.success for e in eps)
-                print(f"{CONFIG_NAMES[cfg]}：{ok}/{len(eps)}，累计花费 ${gw.budget.spent:.4f}", flush=True)
+                print(f"{label}：{ok}/{len(eps)}，累计花费 ${gw.budget.spent:.4f}", flush=True)
 
     summaries = [
-        summarize(CONFIG_NAMES[c], [e for e in read_episodes(out / c) if e.task_id in tasks], tasks)
-        for c in args.configs
+        summarize(label, [e for e in read_episodes(out / sub) if e.task_id in tasks], tasks) for sub, label, _ in runs
     ]
     meta = {
         "生成时间": f"{dt.datetime.now():%Y-%m-%d %H:%M}",

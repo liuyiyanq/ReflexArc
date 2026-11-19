@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -105,4 +106,28 @@ func TestLaunch_Cycles(t *testing.T) {
 	entries, err := os.ReadDir(cfg.WorkDir)
 	require.NoError(t, err)
 	assert.Empty(t, entries)
+}
+
+func Test_chromeArgs(t *testing.T) {
+	tests := []struct {
+		name          string
+		headless      bool
+		noSandbox     bool
+		wantHeadless  bool
+		wantNoSandbox bool
+	}{
+		{name: "默认", headless: true, wantHeadless: true},
+		{name: "root 下关沙箱", headless: true, noSandbox: true, wantHeadless: true, wantNoSandbox: true},
+		{name: "有界面", headless: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := DefaultLaunchConfig("chrome", t.TempDir())
+			cfg.Headless, cfg.NoSandbox = tt.headless, tt.noSandbox
+			args := chromeArgs(cfg, "/tmp/data", "127.0.0.1:1")
+			assert.Equal(t, tt.wantHeadless, slices.Contains(args, "--headless=new"))
+			assert.Equal(t, tt.wantNoSandbox, slices.Contains(args, "--no-sandbox"))
+			assert.Equal(t, "about:blank", args[len(args)-1])
+		})
+	}
 }

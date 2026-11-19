@@ -2,6 +2,8 @@
 envd: 127.0.0.1:50051
 models: configs/models.yaml
 reward_refs: configs/reward_refs.json
-verifier_url: http://127.0.0.1:8601
+# VER-04：Verifier v1 接进路由后没有可测的贡献，奖励也不依赖它；另起服务还要占约 5GB 显存，GRPO 先不接
+verifier_url: ""
 trajectories: runs/rl-rollouts
 split: rl
+reset_timeout_s: 1800

@@ -8,18 +8,14 @@ import (
 	"runtime"
 )
 
-// Find 依次查找 ENVD_CHROME、macOS 上 Playwright 缓存里的 Chrome for Testing、Linux 上常见的 Chromium，找不到返回空串.
+// Find 依次查找 ENVD_CHROME、Playwright 缓存里的 Chromium、系统里常见的 Chromium，找不到返回空串.
 func Find() string {
 	if p := os.Getenv("ENVD_CHROME"); p != "" {
 		return p
 	}
-	if runtime.GOOS == "darwin" {
-		home, _ := os.UserHomeDir()
-		matches, _ := filepath.Glob(filepath.Join(home, "Library/Caches/ms-playwright/chromium-*/chrome-mac-arm64",
-			"Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"))
-		if len(matches) > 0 {
-			return matches[len(matches)-1]
-		}
+	home, _ := os.UserHomeDir()
+	if p := playwrightChrome(home, runtime.GOOS); p != "" {
+		return p
 	}
 	for _, name := range []string{"google-chrome", "chromium", "chromium-browser"} {
 		if p, err := exec.LookPath(name); err == nil {
@@ -27,4 +23,21 @@ func Find() string {
 		}
 	}
 	return ""
+}
+
+// playwrightChrome 返回 Playwright 缓存里版本号最大的 Chromium，没有则返回空串.
+func playwrightChrome(home, goos string) string {
+	pattern := map[string]string{
+		"darwin": "Library/Caches/ms-playwright/chromium-*/chrome-mac-arm64/" +
+			"Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+		"linux": ".cache/ms-playwright/chromium-*/chrome-linux64/chrome",
+	}[goos]
+	if pattern == "" {
+		return ""
+	}
+	matches, _ := filepath.Glob(filepath.Join(home, pattern))
+	if len(matches) == 0 {
+		return ""
+	}
+	return matches[len(matches)-1]
 }

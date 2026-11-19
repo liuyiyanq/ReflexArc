@@ -40,7 +40,9 @@ class TokenBackend(Protocol):
 
 
 def to_verl_messages(messages: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[Image.Image]]:
-    """Planner 上下文里的图片是 data URL；verl 要求消息里放 {"type": "image"} 占位，图片按出现顺序单独传。"""
+    """Planner 上下文里的图片是 data URL；verl 要求消息里放 {"type": "image"} 占位，图片按出现顺序单独传。
+    占位块里同时带上图片对象：后续回合的增量拼接只从消息里取图，取不到就不会把占位展开成逐 patch 的 token。
+    """
     out, images = [], []
     for m in messages:
         content = m["content"]
@@ -51,8 +53,9 @@ def to_verl_messages(messages: list[dict[str, Any]]) -> tuple[list[dict[str, Any
         for p in content:
             if p["type"] == "image_url":
                 data = p["image_url"]["url"].split(",", 1)[1]
-                images.append(Image.open(io.BytesIO(base64.b64decode(data))).convert("RGB"))
-                parts.append({"type": "image"})
+                img = Image.open(io.BytesIO(base64.b64decode(data))).convert("RGB")
+                images.append(img)
+                parts.append({"type": "image", "image": img})
             else:
                 parts.append(p)
         out.append({"role": m["role"], "content": parts})

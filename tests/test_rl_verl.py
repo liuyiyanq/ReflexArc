@@ -19,7 +19,7 @@ FINISH = '{"action":"finish","answer":"好了"}'
 
 
 def encode(obj) -> list[int]:
-    return list(json.dumps(obj, ensure_ascii=False).encode())
+    return list(json.dumps(obj, ensure_ascii=False, default=lambda _: "<image>").encode())
 
 
 class FakeBackend:
@@ -128,7 +128,7 @@ def test_to_verl_messages() -> None:
             },
         ]
     )
-    assert msgs[1]["content"] == [{"type": "text", "text": "t"}, {"type": "image"}]
+    assert msgs[1]["content"] == [{"type": "text", "text": "t"}, {"type": "image", "image": images[0]}]
     assert [im.size for im in images] == [(4, 3)]
 
 

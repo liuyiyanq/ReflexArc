@@ -19,6 +19,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import yaml
+from dotenv import load_dotenv
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopMetrics, AgentLoopOutput, register
 from verl.trainer.ppo.core_algos import ADV_ESTIMATOR_REGISTRY, register_adv_est
 
@@ -56,6 +57,8 @@ class RLConfig:
     verifier_url: str = ""
     trajectories: str = "runs/rl-rollouts"
     split: str = "rl"
+    # 同一任务的 G 条轨迹挤在同一个应用池里排队，180 秒的默认超时不够，超时会被当成环境异常剔除
+    reset_timeout_s: float = 1800.0
 
     @classmethod
     def load(cls) -> "RLConfig":
@@ -80,6 +83,9 @@ class Resources:
 
 
 _resources: Resources | None = None
+# 本进程最近一次生成用的权重版本。verl 统计轨迹陈旧度时要求每条都有版本号，
+# 一次都没生成就失败的轨迹（如 Reset 失败）借用它
+_last_global_steps = 0
 _resources_lock = asyncio.Lock()
 
 
@@ -87,13 +93,15 @@ async def get_resources() -> Resources:
     global _resources
     async with _resources_lock:
         if _resources is None:
+            # verl 的 worker 是独立进程，API key 要在这里从仓库根目录的 .env 读进来
+            load_dotenv(Path(".env"))
             cfg = RLConfig.load()
             gw = Gateway(GatewayConfig.load(Path(cfg.models)))
             latency, refs = load_refs(Path(cfg.reward_refs))
             _resources = Resources(
                 cfg=cfg,
                 tasks=load_tasks(),
-                client=EnvClient(cfg.envd),
+                client=EnvClient(cfg.envd, reset_timeout=cfg.reset_timeout_s),
                 gateway=gw,
                 executors={"jev": JevExecutor(gw), "vision": VisionExecutor(gw)},
                 verifier=HttpVerifier(cfg.verifier_url) if cfg.verifier_url else None,
@@ -113,6 +121,7 @@ class VerlBackend:
         self.sampling_params = sampling_params
         self.metrics = metrics
         self.request_id = uuid4().hex
+        self.global_steps: list[int] = []
 
     async def build_initial(self, messages, images):
         return await self.loop.ct_build_initial_tokens(messages, images=images or None)
@@ -133,6 +142,11 @@ class VerlBackend:
             image_data=images or None,
         )
         self.metrics["num_preempted"] = self.metrics.get("num_preempted", 0) + max(0, out.num_preempted or 0)
+        steps = out.extra_fields.get("global_steps")
+        if steps is not None:
+            global _last_global_steps
+            _last_global_steps = int(steps)
+            self.global_steps.append(_last_global_steps)
         return out.token_ids
 
     def decode(self, ids):
@@ -147,7 +161,8 @@ class PlannerAgentLoop(AgentLoopBase):
         task = res.tasks[info["task_id"]]
         response_length = self.rollout_config.response_length
         metrics: dict = {}
-        policy = VerlPolicy(VerlBackend(self, sampling_params, metrics), response_length=response_length)
+        backend = VerlBackend(self, sampling_params, metrics)
+        policy = VerlPolicy(backend, response_length=response_length)
         loop = AgentLoop(
             res.client,
             policy,
@@ -169,6 +184,8 @@ class PlannerAgentLoop(AgentLoopBase):
             num_turns=len(ep.turns) * 2 + 1,
             metrics=AgentLoopMetrics(num_preempted=metrics.get("num_preempted", -1)),
             extra_fields={
+                "min_global_steps": min(backend.global_steps, default=_last_global_steps),
+                "max_global_steps": max(backend.global_steps, default=_last_global_steps),
                 "episode_id": ep.episode_id,
                 "success": ep.success,
                 "env_failure": sample.env_failure,

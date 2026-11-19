@@ -8,5 +8,6 @@ lr: 0.0001
 epochs: 2
 max_pixels: 368640
 max_length: 16384
+gradient_checkpointing: true
 device: cuda
 dtype: bfloat16

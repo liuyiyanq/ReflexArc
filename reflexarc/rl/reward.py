@@ -4,13 +4,18 @@
 
 S 取 envd Verify；T 用“执行器单步延迟中位数 × 步数 + Planner 回合数 × 回合延迟中位数”估算
 （不用墙钟，避免外部 API 抖动带来噪声）；
-C 是 API 花费加 GPU 秒数折算；T_ref、C_ref 是同一任务在“全程视觉”基线下的中位数；M 是 Verifier 判定已达成的里程碑比例；
+C 是 API 花费加 GPU 秒数折算；T_ref、C_ref 是同一任务在“全程视觉”基线下的中位数；M 是已达成的里程碑比例；
 F 是格式错误惩罚。因环境异常失败的轨迹不给分，直接剔除；一组剩下不足 G/2 条时整组丢弃。
+
+M 默认用 envd 每次 Observe 返回的里程碑结果（milestone_source="env"）：里程碑是任务里预先写好的，
+envd 的判定准确且没有额外开销；当前 Verifier 只输出子目标的 p_done，没有里程碑概率。
 """
 
+import json
 import statistics
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
 
 from reflexarc.data.schema import Episode
 from reflexarc.rollout.loop import episode_cost
@@ -26,8 +31,12 @@ class RewardConfig:
     format_penalty_cap: float = 0.1
     gpu_usd_per_s: float = 0.0002
     milestone_threshold: float = 0.5
+    # "env"：envd 的里程碑结果；"verifier"：Verifier 输出的里程碑概率
+    milestone_source: str = "env"
 
     def __post_init__(self) -> None:
+        if self.milestone_source not in ("env", "verifier"):
+            raise ValueError(f"未知的 milestone_source：{self.milestone_source}")
         # 成功轨迹的最低奖励必须高于失败轨迹的最高奖励
         worst_success = 1 - 2 * (self.lambda_t + self.lambda_c) - self.format_penalty_cap
         if worst_success <= self.alpha:
@@ -91,6 +100,25 @@ def milestone_fraction(ep: Episode, threshold: float) -> float:
     return sum(reached.values()) / len(reached) if reached else 0.0
 
 
+def env_milestone_fraction(ep: Episode) -> float:
+    """envd 判定已达成的里程碑比例：任一回合执行后达成即算达成。"""
+    reached: dict[str, bool] = {}
+    for t in ep.turns:
+        for k, ok in t.milestones_after.items():
+            reached[k] = reached.get(k, False) or ok
+    return sum(reached.values()) / len(reached) if reached else 0.0
+
+
+def save_refs(path: Path, latency: LatencyModel, refs: References, meta: dict) -> None:
+    obj = {"meta": meta, "latency": asdict(latency), "t_ref": refs.t_ref, "c_ref": refs.c_ref}
+    path.write_text(json.dumps(obj, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+
+
+def load_refs(path: Path) -> tuple[LatencyModel, References]:
+    obj = json.loads(path.read_text())
+    return LatencyModel(**obj["latency"]), References(obj["t_ref"], obj["c_ref"])
+
+
 def is_env_failure(ep: Episode) -> bool:
     return bool(ep.failure and ep.failure.category == "env")
 
@@ -106,7 +134,7 @@ def reward(ep: Episode, cfg: RewardConfig, latency: LatencyModel, refs: Referenc
     c_term = min(cost_of(ep, cfg) / c_ref, 2.0)
     invalid = sum(1 for t in ep.turns if t.action is None)
     f = min(invalid * cfg.format_penalty, cfg.format_penalty_cap)
-    m = milestone_fraction(ep, cfg.milestone_threshold)
+    m = env_milestone_fraction(ep) if cfg.milestone_source == "env" else milestone_fraction(ep, cfg.milestone_threshold)
     return s - cfg.lambda_t * t_term - cfg.lambda_c * c_term + cfg.alpha * m - f
 
 

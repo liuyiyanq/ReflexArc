@@ -11,9 +11,12 @@ from reflexarc.rl.reward import (
     References,
     RewardConfig,
     advantages,
+    env_milestone_fraction,
     group_rewards,
+    load_refs,
     milestone_fraction,
     reward,
+    save_refs,
 )
 
 
@@ -52,6 +55,15 @@ def test_reward_config_constraint() -> None:
     RewardConfig()
     with pytest.raises(ValueError):
         RewardConfig(lambda_t=0.3, lambda_c=0.2)
+    with pytest.raises(ValueError):
+        RewardConfig(milestone_source="planner")
+
+
+def test_refs_roundtrip(tmp_path) -> None:
+    lat = LatencyModel(step_s={"jev": 1.5}, planner_turn_s=2.0)
+    refs = References(t_ref={"t": 7.0}, c_ref={"t": 0.002})
+    save_refs(tmp_path / "refs.json", lat, refs, {"source": "x"})
+    assert load_refs(tmp_path / "refs.json") == (lat, refs)
 
 
 def test_reward_terms() -> None:
@@ -60,14 +72,21 @@ def test_reward_terms() -> None:
     refs = References(t_ref={"t": 7.0}, c_ref={"t": 0.002})
     # 与基线同样耗时、同样花费：1 − 0.1 − 0.1
     assert reward(ep(), cfg, lat, refs) == pytest.approx(0.8)
-    # 里程碑全部达成再加 α
-    assert reward(ep(probs={"a": 0.9, "b": 0.7}), cfg, lat, refs) == pytest.approx(0.9)
+    # 里程碑全部达成再加 α：默认看 envd 的里程碑，也可以改看 Verifier 的里程碑概率
+    reached = ep()
+    reached.turns[0].milestones_after = {"a": True, "b": False}
+    reached.turns.append(reached.turns[0].model_copy(update={"milestones_after": {"a": False, "b": True}}))
+    assert env_milestone_fraction(reached) == 1.0
+    assert env_milestone_fraction(ep()) == 0.0
+    vcfg = RewardConfig(milestone_source="verifier")
+    assert reward(ep(probs={"a": 0.9, "b": 0.7}), vcfg, lat, refs) == pytest.approx(0.9)
+    assert reward(ep(probs={"a": 0.9, "b": 0.7}), cfg, lat, refs) == pytest.approx(0.8)
     # 更快更省得分更高；超过基线 2 倍封顶
     assert reward(ep(steps=1, usd=0.001), cfg, lat, refs) > 0.8
     assert reward(ep(steps=100, usd=1.0), cfg, lat, refs) == pytest.approx(1 - 0.2 - 0.2)
     # 格式错误惩罚有上限；失败轨迹的最高分低于成功轨迹的最低分
     worst_success = reward(ep(steps=100, usd=1.0, invalid=10), cfg, lat, refs)
-    best_failure = reward(ep(success=False, steps=1, usd=0.0, probs={"a": 1.0}), cfg, lat, refs)
+    best_failure = reward(ep(success=False, steps=1, usd=0.0, probs={"a": 1.0}), vcfg, lat, refs)
     assert worst_success == pytest.approx(0.5) and best_failure < worst_success
     assert reward(ep(env=True), cfg, lat, refs) is None
 

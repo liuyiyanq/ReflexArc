@@ -1,0 +1,7 @@
+# GPU 窗口 2 的 rollout 资源（reflexarc/rl/verl_agent_loop.py 的 RLConfig），用环境变量 REFLEXARC_RL_CONFIG 指定
+envd: 127.0.0.1:50051
+models: configs/models.yaml
+reward_refs: configs/reward_refs.json
+verifier_url: http://127.0.0.1:8601
+trajectories: runs/rl-rollouts
+split: rl

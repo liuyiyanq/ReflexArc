@@ -28,6 +28,11 @@ train = [
     "torchvision>=0.29.2",
     "transformers>=5.23.0",
 ]
+# GPU 窗口 2 的 RL 训练：verl 按自己的 vllm extra 锁定 torch、vllm、transformers，与 train 不能装进同一个环境，
+# 用 UV_PROJECT_ENVIRONMENT 另建一个 venv；vllm 只有 Linux 包
+rl = [
+    "verl[vllm]==0.9.1; sys_platform == 'linux'",
+]
 
 [dependency-groups]
 dev = [
@@ -41,6 +46,9 @@ dev = [
 [build-system]
 requires = ["uv_build>=0.8,<0.13"]
 build-backend = "uv_build"
+
+[tool.uv]
+conflicts = [[{ extra = "train" }, { extra = "rl" }]]
 
 [tool.uv.build-backend]
 module-root = ""

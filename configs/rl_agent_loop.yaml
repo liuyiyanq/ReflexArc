@@ -1,0 +1,3 @@
+# verl 的 agent_loop_config_path：注册 ReflexArc 的 Planner AgentLoop（reflexarc/rl/verl_agent_loop.py）
+- name: reflexarc_planner
+  _target_: reflexarc.rl.verl_agent_loop.PlannerAgentLoop

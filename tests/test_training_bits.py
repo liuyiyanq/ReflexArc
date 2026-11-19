@@ -153,6 +153,16 @@ def test_eval_report() -> None:
     assert r["trust_executor"]["accuracy"] == 0.25
 
 
+def test_select_efficient() -> None:
+    pytest.importorskip("torch")
+    from reflexarc.planner.sft import select_efficient
+
+    lat = LatencyModel(step_s={"dom": 1.0}, planner_turn_s=1.0)
+    eps = [ep(task="a", steps=s) for s in (5, 1, 3, 2)] + [ep(task="b", steps=4), ep(task="c", success=False)]
+    kept = select_efficient(eps, lat, 0.5)
+    assert [(e.task_id, len(e.turns[0].exec_call.steps)) for e in kept] == [("a", 1), ("a", 2), ("b", 4)]
+
+
 def test_sft_conversation_and_mask() -> None:
     pytest.importorskip("torch")
     from reflexarc.executors.base import ExecutorCard
@@ -163,7 +173,9 @@ def test_sft_conversation_and_mask() -> None:
     good.turns[0].prompt_text = "任务：发货"
     conv = conversation(good, cards)
     assert [m["role"] for m in conv["messages"]] == ["system", "user", "assistant"]
-    assert conv["images"] == ["x"] and conv["messages"][1]["content"][0] == {"type": "image"}
+    assert conv["images"] == ["x"] and conv["messages"][1]["content"][-1] == {"type": "image"}, (
+        "先文字后截图，与 RL 一致"
+    )
     assert conversation(ep(success=False), cards) is None
     assert conversation(ep(), cards) is None, "缺输入文字的轨迹不要"
     # 1 2 3 是 “<|im_start|>assistant\n”，9 是 <|im_end|>

@@ -1,7 +1,8 @@
 """Planner 的 SFT 数据与训练（RL-02 的前置；INF-05 用极小配置在 CPU 上走通）。
 
-数据：成功的 teacher 轨迹，每条组成一段多轮对话——system prompt（执行器 card）、每回合的截图和输入文字、
-teacher 的动作 JSON。只在 assistant 回复上计算损失。
+数据：冷启动轨迹（teacher 规划和规则路由）里成功且效率排名前 50% 的（每个任务内按 RL-04 的耗时估计排序），
+每条组成一段多轮对话——system prompt（执行器 card）、每回合的输入文字和截图、动作 JSON。只在 assistant 回复上计算损失。
+用户消息里先文字后截图，与 Planner 上下文（reflexarc/planner/prompt.py）和 RL 阶段一致。
 
   uv run --extra train python -m reflexarc.planner.sft --config configs/sft.tiny.yaml
 """
@@ -10,6 +11,7 @@ import argparse
 import json
 import math
 import random
+from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +25,7 @@ from reflexarc.data.schema import Episode
 from reflexarc.data.writer import read_episodes, screenshot_path
 from reflexarc.executors.base import ExecutorCard
 from reflexarc.planner.prompt import SYSTEM_TEMPLATE
+from reflexarc.rl.reward import LatencyModel, load_refs
 
 LORA_TARGETS = r".*language_model.*\.(q_proj|k_proj|v_proj|o_proj)"
 
@@ -36,11 +39,24 @@ def conversation(ep: Episode, cards: list[ExecutorCard]) -> dict | None:
     for t in ep.turns:
         content = [{"type": "text", "text": t.prompt_text}]
         if t.observation_ref:
-            content.insert(0, {"type": "image"})
+            content.append({"type": "image"})
             images.append(t.observation_ref)
         msgs.append({"role": "user", "content": content})
         msgs.append({"role": "assistant", "content": json.dumps(t.action, ensure_ascii=False)})
     return {"episode_id": ep.episode_id, "task_id": ep.task_id, "messages": msgs, "images": images}
+
+
+def select_efficient(episodes: list[Episode], latency: LatencyModel, fraction: float) -> list[Episode]:
+    """每个任务内按估计耗时从快到慢排序，保留成功轨迹里最快的 fraction（至少 1 条）。"""
+    by_task: dict[str, list[Episode]] = defaultdict(list)
+    for e in episodes:
+        if e.success:
+            by_task[e.task_id].append(e)
+    kept = []
+    for _, eps in sorted(by_task.items()):
+        eps.sort(key=lambda e: (latency.estimate(e), e.episode_id))
+        kept += eps[: max(1, math.ceil(len(eps) * fraction))]
+    return kept
 
 
 def assistant_mask(ids: list[int], start: list[int], end: int) -> list[int]:
@@ -70,6 +86,9 @@ class SFTConfig:
     max_pixels: int = 768 * 480
     max_length: int = 16384
     max_episodes: int = 0
+    # 每个任务保留效率前多少比例的成功轨迹；耗时估计用 RL-04 的延迟画像，reward_refs 为空则不筛
+    top_fraction: float = 0.5
+    reward_refs: str = "configs/reward_refs.json"
     seed: int = 0
     device: str = "cpu"
     dtype: str = "float32"
@@ -78,7 +97,11 @@ class SFTConfig:
 def train(cfg: SFTConfig, cards: list[ExecutorCard]) -> dict:
     torch.manual_seed(cfg.seed)
     roots = [Path(r) for r in cfg.runs]
-    convs = [c for r in roots for ep in read_episodes(r) if (c := conversation(ep, cards))]
+    episodes = [ep for r in roots for ep in read_episodes(r) if conversation(ep, cards)]
+    if cfg.reward_refs:
+        latency, _ = load_refs(Path(cfg.reward_refs))
+        episodes = select_efficient(episodes, latency, cfg.top_fraction)
+    convs = [conversation(ep, cards) for ep in episodes]
     if cfg.max_episodes:
         convs = random.Random(cfg.seed).sample(convs, min(cfg.max_episodes, len(convs)))
     processor = AutoProcessor.from_pretrained(cfg.base_model)
@@ -124,6 +147,7 @@ def train(cfg: SFTConfig, cards: list[ExecutorCard]) -> dict:
     model.save_pretrained(out_dir / "lora")
     report = {
         "conversations": len(convs),
+        "tasks": len({c["task_id"] for c in convs}),
         "steps": len(losses),
         "tokens": tokens,
         "first_loss": losses[0] if losses else None,

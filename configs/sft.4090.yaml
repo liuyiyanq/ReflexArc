@@ -1,6 +1,6 @@
-# GPU 窗口 2：单卡 4090 上 Planner 的 SFT（RL-02），数据为 VER-01 的成功 teacher 轨迹
+# GPU 窗口 2：单卡 4090 上 Planner 的 SFT（RL-02），数据为 VER-01 冷启动轨迹（teacher 规划和规则路由）里成功且效率前 50% 的
 base_model: Qwen/Qwen3-VL-4B-Instruct
-runs: [runs/ver01/teacher]
+runs: [runs/ver01-jev/teacher, runs/ver01-jev/rule]
 out_dir: runs/sft-v1
 lora_r: 16
 lora_alpha: 32

@@ -59,6 +59,20 @@ def select_efficient(episodes: list[Episode], latency: LatencyModel, fraction: f
     return kept
 
 
+def assistant_loss(model, inputs: dict, ids: list[int], mask: list[int]) -> torch.Tensor:
+    """只在 assistant 回复的位置算语言模型头和交叉熵。
+
+    直接传 labels 会先算出全部位置的 logits（16k × 15 万词表，fp32 约 10GB），而需要损失的只有几百个 token。
+    位置 t 的输出预测第 t+1 个 token，所以取 mask[t+1] 为 1 的 t。
+    """
+    lm = model.get_base_model() if hasattr(model, "get_base_model") else model
+    hidden = lm.model(**inputs, use_cache=False).last_hidden_state[0]
+    pos = torch.tensor([t for t in range(len(ids) - 1) if mask[t + 1]], device=hidden.device)
+    logits = lm.lm_head(hidden[pos]).float()
+    target = torch.tensor(ids, device=hidden.device)[pos + 1]
+    return torch.nn.functional.cross_entropy(logits, target)
+
+
 def assistant_mask(ids: list[int], start: list[int], end: int) -> list[int]:
     """标出 assistant 回复的 token（不含 “<|im_start|>assistant\\n” 本身，含结尾的 <|im_end|>）。"""
     mask, i, inside = [0] * len(ids), 0, False
@@ -87,6 +101,8 @@ class SFTConfig:
     max_length: int = 16384
     max_episodes: int = 0
     # 每个任务保留效率前多少比例的成功轨迹；耗时估计用 RL-04 的延迟画像，reward_refs 为空则不筛
+    # 16k 上下文的 4B 模型在 24GB 卡上不开就放不下激活
+    gradient_checkpointing: bool = False
     top_fraction: float = 0.5
     reward_refs: str = "configs/reward_refs.json"
     seed: int = 0
@@ -110,6 +126,9 @@ def train(cfg: SFTConfig, cards: list[ExecutorCard]) -> dict:
     end = tok.convert_tokens_to_ids("<|im_end|>")
     dtype = getattr(torch, cfg.dtype)
     base = AutoModelForImageTextToText.from_pretrained(cfg.base_model, dtype=dtype, use_safetensors=True)
+    if cfg.gradient_checkpointing:
+        base.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        base.enable_input_require_grads()
     model = get_peft_model(base, LoraConfig(r=cfg.lora_r, lora_alpha=cfg.lora_alpha, target_modules=LORA_TARGETS)).to(
         cfg.device
     )
@@ -136,12 +155,12 @@ def train(cfg: SFTConfig, cards: list[ExecutorCard]) -> dict:
             ids = inputs["input_ids"][0].tolist()
             if len(ids) > cfg.max_length:
                 continue
-            labels = torch.tensor([t if m else -100 for t, m in zip(ids, assistant_mask(ids, start, end), strict=True)])
-            out = model(**{k: v.to(cfg.device) for k, v in inputs.items()}, labels=labels[None].to(cfg.device))
-            out.loss.backward()
+            mask = assistant_mask(ids, start, end)
+            loss = assistant_loss(model, {k: v.to(cfg.device) for k, v in inputs.items()}, ids, mask)
+            loss.backward()
             opt.step()
             opt.zero_grad()
-            losses.append(float(out.loss.detach()))
+            losses.append(float(loss.detach()))
             tokens += len(ids)
     out_dir = Path(cfg.out_dir)
     model.save_pretrained(out_dir / "lora")

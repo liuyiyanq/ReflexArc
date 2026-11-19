@@ -14,7 +14,8 @@ warn() { printf '  ! %s\n' "$1"; }
 probe() { # 名称 URL 必需(1/0)
   local code
   code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$2" || true)
-  if [[ "$code" =~ ^[234] ]]; then
+  # 451 是地区限制（TypeSafe 对中国大陆返回 451），403 多半是被拦截，都算不可达
+  if [[ "$code" =~ ^[234] && "$code" != 451 && "$code" != 403 ]]; then
     pass "$1 可达（HTTP $code）"
   elif [ "$3" = 1 ]; then
     bad "$1 不可达（$2，HTTP ${code:-超时}）"

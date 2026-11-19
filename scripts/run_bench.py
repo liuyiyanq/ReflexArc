@@ -30,6 +30,7 @@ from reflexarc.rollout.runner import run_batch
 from reflexarc.verifier.client import HttpVerifier
 
 ROOT = Path(__file__).resolve().parents[1]
+FIRST = {"fast": "快执行器", "rule": "按规则选"}
 CONFIG_NAMES = {
     "fast": "全程快执行器",
     "vision": "全程视觉",
@@ -55,6 +56,13 @@ async def main() -> None:
     ap.add_argument("--resume", action="store_true", help="跳过输出目录里已有轨迹的任务 × seed，接着跑剩下的")
     ap.add_argument("--verifier-url", default="http://127.0.0.1:8601")
     ap.add_argument("--taus", nargs="+", type=float, default=[0.5], help="Verifier 阈值路由的 τ，每个值单独跑一份")
+    ap.add_argument(
+        "--verifier-first",
+        choices=["fast", "rule"],
+        default="fast",
+        help="阈值路由的第一次派发：fast 一律先派快执行器（架构文档的定义），rule 按页面特征选，与规则路由相同",
+    )
+    ap.add_argument("--verifier-veto", action="store_true", help="Verifier 只能否决执行器的自报完成，不能升级超步数")
     args = ap.parse_args()
 
     setup_logging()
@@ -68,7 +76,13 @@ async def main() -> None:
     jobs = [(tasks[k], seed) for seed in range(args.repeats) for k in sorted(tasks)]
     # (输出子目录, 报告里的名字, τ)；verifier 按每个 τ 展开
     runs = [
-        (f"verifier-{t:g}", f"{CONFIG_NAMES[c]} τ={t:g}", t) if c == "verifier" else (c, CONFIG_NAMES[c], None)
+        (
+            f"verifier-{args.verifier_first}{'-veto' if args.verifier_veto else ''}-{t:g}",
+            f"{CONFIG_NAMES[c]}（先{FIRST[args.verifier_first]}{'，只否决' if args.verifier_veto else ''}）τ={t:g}",
+            t,
+        )
+        if c == "verifier"
+        else (c, CONFIG_NAMES[c], None)
         for c in args.configs
         for t in (args.taus if c == "verifier" else [None])
     ]
@@ -85,7 +99,7 @@ async def main() -> None:
         async with EnvClient(args.envd) as client:
             for sub, label, tau in runs:
                 if tau is not None:
-                    policy = VerifierRouter(fast=args.fast, tau=tau)
+                    policy = VerifierRouter(mode=args.verifier_first, fast=args.fast, tau=tau, veto=args.verifier_veto)
                 elif sub == "teacher":
                     policy = TeacherPolicy(gw)
                 else:

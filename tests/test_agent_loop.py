@@ -211,4 +211,43 @@ def test_verifier_router(tmp_path, fast_results, vision_results, probs, want_cal
         assert final["action"] == "abort" and ep.failure.category == "plan"
     else:
         assert final == {"action": "finish", "answer": want_answer}
-    assert ep.model_ckpt == "verifier-router@0.5"
+    assert ep.model_ckpt == "verifier-router-fast@0.5"
+
+
+@pytest.mark.parametrize(
+    "features, fast_results, vision_results, probs, want_calls, want_action",
+    [
+        (pb.PageFeatures(has_canvas=True), [], [done()], [0.9], ["vision"], "finish"),
+        (pb.PageFeatures(), [done()], [done()], [0.2, 0.8], ["jev", "vision"], "finish"),
+        (pb.PageFeatures(has_canvas=True), [], [done(), done()], [0.2, 0.3], ["vision", "vision"], "abort"),
+        (pb.PageFeatures(), [ExecResult(status="error", error_code="timeout")], [], [0.9], ["jev"], "abort"),
+    ],
+)
+def test_verifier_router_rule_mode(tmp_path, features, fast_results, vision_results, probs, want_calls, want_action):
+    """rule 模式与规则路由的派发、重试完全相同，只是完成与否看 p_done。"""
+    loop, _ = make_loop(
+        tmp_path,
+        FakeClient(features=features),
+        fast_results,
+        vision_results,
+        policy=VerifierRouter(mode="rule", tau=0.5),
+        verifier=FakeVerifier(list(probs)),
+    )
+    ep = asyncio.run(loop.run(TASK, seed=1))
+    assert [t.exec_call.executor for t in ep.turns if t.exec_call] == want_calls
+    assert ep.turns[-1].action["action"] == want_action
+
+
+def test_verifier_router_veto(tmp_path) -> None:
+    """只否决模式：超步数时即使 p_done 高也不 finish。"""
+    loop, _ = make_loop(
+        tmp_path,
+        FakeClient(),
+        [ExecResult(status="step_limit")],
+        [done()],
+        policy=VerifierRouter(mode="rule", tau=0.5, veto=True),
+        verifier=FakeVerifier([0.9, 0.9]),
+    )
+    ep = asyncio.run(loop.run(TASK, seed=1))
+    assert [t.exec_call.executor for t in ep.turns if t.exec_call] == ["jev", "vision"]
+    assert ep.model_ckpt == "verifier-router-rule-veto@0.5"

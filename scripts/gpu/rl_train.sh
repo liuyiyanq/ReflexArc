@@ -18,7 +18,13 @@ cd "$(dirname "$0")/../.."
 : "${EXP:=grpo}"
 export REFLEXARC_RL_CONFIG="${REFLEXARC_RL_CONFIG:-configs/rl.yaml}"
 export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-/data/venv-rl}"
-# FlashInfer 的采样算子启动时要用 nvcc 现编，租来的机器只有驱动没有 CUDA 工具链，退回 PyTorch 采样
+# FlashInfer 的采样算子启动时要用 nvcc 现编，租来的机器只有驱动没有 CUDA 工具链，退回 PyTorch 采样；
+# 单卡 24GB 放不下 fp32 的 4B 训练侧模型加 vLLM：LoRA 下基座不训练，训练侧和参考模型都用 bf16，
+# FSDP2 的 CPU 卸载策略让参数常驻 CPU（内存 94GB）、算到哪层搬哪层。LoRA 同步权重时 verl 会把整份训练侧模型
+# 搬回 GPU 再取 LoRA 部分，和 vLLM 的 9GB 权重叠在一起放不下，卸载策略下会跳过这一步；
+# 同理没装 flash-attn（verl 的 fsdp extra 要按 CUDA 版本装预编译包），训练侧用 PyTorch 的 sdpa，去填充也依赖 flash-attn，一并关掉。
+# vLLM 分到 0.55 张卡，扣掉权重后 KV 缓存只剩约 2GB：最大长度按 prompt + response 设，关掉 CUDA graph 省下它预留的显存。
+# agent loop 不回传逐 token 概率，关掉 rollout 与训练侧概率对比的调试指标（它要读 rollout_log_probs）
 export VLLM_USE_FLASHINFER_SAMPLER=0
 
 uv run --frozen --extra rl python -m verl.trainer.main_ppo \
@@ -28,7 +34,7 @@ uv run --frozen --extra rl python -m verl.trainer.main_ppo \
   data.val_files=runs/rl-data/val.parquet \
   data.train_batch_size="$TASKS_PER_STEP" \
   data.max_prompt_length=4096 \
-  data.max_response_length=12288 \
+  data.max_response_length="${RESPONSE_LEN:-10000}" \
   data.filter_overlong_prompts=false \
   data.return_raw_chat=true \
   +data.mm_processor_kwargs.max_pixels=368640 \
@@ -37,18 +43,29 @@ uv run --frozen --extra rl python -m verl.trainer.main_ppo \
   actor_rollout_ref.model.lora_alpha=32 \
   actor_rollout_ref.model.target_modules=all-linear \
   actor_rollout_ref.model.enable_gradient_checkpointing=true \
+  +actor_rollout_ref.model.override_config.attn_implementation=sdpa \
+  actor_rollout_ref.model.use_remove_padding=false \
   actor_rollout_ref.actor.optim.lr=1e-5 \
   actor_rollout_ref.actor.ppo_mini_batch_size="$TASKS_PER_STEP" \
   actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=1 \
   actor_rollout_ref.actor.use_kl_loss=true \
+  actor_rollout_ref.actor.fsdp_config.model_dtype=bf16 \
+  actor_rollout_ref.ref.fsdp_config.model_dtype=bf16 \
+  actor_rollout_ref.actor.strategy=fsdp2 \
+  actor_rollout_ref.actor.fsdp_config.strategy=fsdp2 \
+  actor_rollout_ref.ref.fsdp_config.strategy=fsdp2 \
+  actor_rollout_ref.actor.fsdp_config.offload_policy=true \
   actor_rollout_ref.actor.kl_loss_coef=0.001 \
   actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=1 \
   actor_rollout_ref.rollout.name=vllm \
   actor_rollout_ref.rollout.mode=async \
   actor_rollout_ref.rollout.n="$GROUP" \
   actor_rollout_ref.rollout.tensor_model_parallel_size=1 \
-  actor_rollout_ref.rollout.gpu_memory_utilization=0.45 \
+  actor_rollout_ref.rollout.gpu_memory_utilization=0.55 \
+  actor_rollout_ref.rollout.max_model_len=$((4096 + ${RESPONSE_LEN:-10000})) \
   actor_rollout_ref.rollout.free_cache_engine=true \
+  actor_rollout_ref.rollout.enforce_eager=true \
+  actor_rollout_ref.rollout.calculate_log_probs=false \
   actor_rollout_ref.rollout.load_format=safetensors \
   actor_rollout_ref.rollout.layered_summon=true \
   actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=1 \

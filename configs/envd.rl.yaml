@@ -1,0 +1,71 @@
+# GRPO 训练用的配置（PERF-02）：一步 16 个任务 × 8 条轨迹同时跑，轨迹从 Reset 到 Release 一直占着实例，
+# 池小了大部分时间在排队（每池 8 个时等实例的中位数约 100 秒，Reset 本身约 1.5 秒）。
+# 实例数按 RL 训练集各应用的任务占比分（helpdesk 47、shop 22、cms 14、dash 14、portal 0），portal 留 2 个给评测。
+# 每个实例（容器 + Chromium）约 0.3GB 内存；共 60 个，占 Redis db 1..60（Redis 开了 64 个库）。
+grpc_addr: 127.0.0.1:50051
+# Prometheus 跑在 colima 里，通过 host.docker.internal 访问宿主机上的这个端口
+metrics_addr: 127.0.0.1:9464
+mysql_dsn: root:reflexarc@tcp(127.0.0.1:3306)/
+redis_addr: 127.0.0.1:6379
+# 为空时自动查找（ENVD_CHROME、Playwright 缓存、系统 Chromium）
+chrome_path: ""
+work_dir: /tmp/reflexarc-envd-rl
+lease_ttl: 30s
+max_lease: 10m
+step_timeout: 30s
+pools:
+  - name: shop
+    fixture: tpl_shop_v1
+    tasks_dir: apps/shop-admin/tasks
+    now: "2026-03-11T10:00:00"
+    image: reflexarc/shop-admin:dev
+    network: reflexarc-dev_default
+    database_url: mysql+pymysql://root:reflexarc@mysql:3306/%s
+    redis_url: redis://redis:6379/%d
+    min_idle: 0
+    max_size: 14
+    redis_db_base: 0
+  - name: dash
+    fixture: tpl_dash_v1
+    tasks_dir: apps/dashboard/tasks
+    now: "2026-03-31T18:00:00"
+    image: reflexarc/dashboard:dev
+    network: reflexarc-dev_default
+    database_url: mysql+pymysql://root:reflexarc@mysql:3306/%s
+    redis_url: redis://redis:6379/%d
+    min_idle: 0
+    max_size: 10
+    redis_db_base: 14
+  - name: cms
+    fixture: tpl_cms_v1
+    tasks_dir: apps/cms/tasks
+    now: "2026-04-20T09:00:00"
+    image: reflexarc/cms:dev
+    network: reflexarc-dev_default
+    database_url: mysql+pymysql://root:reflexarc@mysql:3306/%s
+    redis_url: redis://redis:6379/%d
+    min_idle: 0
+    max_size: 10
+    redis_db_base: 26
+  - name: helpdesk
+    fixture: tpl_helpdesk_v1
+    tasks_dir: apps/helpdesk/tasks
+    now: "2026-05-12T09:00:00"
+    image: reflexarc/helpdesk:dev
+    network: reflexarc-dev_default
+    database_url: mysql+pymysql://root:reflexarc@mysql:3306/%s
+    redis_url: redis://redis:6379/%d
+    min_idle: 0
+    max_size: 24
+    redis_db_base: 36
+  - name: portal
+    fixture: tpl_portal_v1
+    tasks_dir: apps/portal/tasks
+    now: "2026-06-08T09:00:00"
+    image: reflexarc/portal:dev
+    network: reflexarc-dev_default
+    database_url: mysql+pymysql://root:reflexarc@mysql:3306/%s
+    redis_url: redis://redis:6379/%d
+    min_idle: 0
+    max_size: 2
+    redis_db_base: 24

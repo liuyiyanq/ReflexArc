@@ -30,6 +30,7 @@ export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-/data/venv-rl}"
 # vLLM 分到 0.55 张卡，扣掉权重后 KV 缓存只剩约 2GB：最大长度按 prompt + response 设，关掉 CUDA graph 省下它预留的显存。
 # logprob 和熵按 512 个位置分块算（use_fused_kernels），不一次性展开全词表 logits：回复 9k token 时后者要 20GB 以上。
 # CPU 卸载下每个 micro-batch 都要把整份参数搬上 GPU 一次，按 token 预算动态打包能少搬几倍（训练阶段 vLLM 在休眠，显存够）。
+# checkpoint 每个约 8.6GB（含完整的训练侧模型），150 步每 10 步存一次会有 15 个，只留最近 8 个（约 70GB）。
 # agent loop 不回传逐 token 概率，关掉 rollout 与训练侧概率对比的调试指标（它要读 rollout_log_probs）
 export VLLM_USE_FLASHINFER_SAMPLER=0
 
@@ -85,6 +86,7 @@ uv run --frozen --extra rl python -m verl.trainer.main_ppo \
   trainer.nnodes=1 \
   trainer.total_training_steps="$STEPS" \
   trainer.save_freq=10 \
+  trainer.max_actor_ckpt_to_keep=8 \
   trainer.test_freq=10 \
   trainer.logger='["console"]' \
   trainer.project_name=reflexarc \

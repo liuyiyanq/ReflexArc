@@ -76,14 +76,17 @@ class VerlPolicy:
     _seen: list[dict[str, Any]] = field(default_factory=list)
 
     async def decide(self, ctx: PlannerContext, obs: pb.Observation, last: TurnFeedback | None) -> Decision:
-        messages, self.images = to_verl_messages(ctx.messages())
+        messages, images = to_verl_messages(ctx.messages())
         if not self.ids:
-            self.ids = await self.backend.build_initial(messages, self.images)
+            self.ids = await self.backend.build_initial(messages, images)
         else:
-            self.ids, self.mask = await self.backend.merge_context(self._seen, messages, self.ids, self.mask)
-        if len(self.mask) >= self.response_length:
-            self.truncated = True
-            return Decision(TRUNCATED_ACTION)
+            ids, mask = await self.backend.merge_context(self._seen, messages, self.ids, self.mask)
+            if len(mask) >= self.response_length:
+                # 不并入这次的观测：按长度截断时会切掉其中的截图 token，图片却还留在 images 里，训练时两边对不上
+                self.truncated = True
+                return Decision(TRUNCATED_ACTION)
+            self.ids, self.mask = ids, mask
+        self.images = images
         new_ids = await self.backend.generate(self.ids, self.images)
         self.ids, self.mask = await self.backend.merge_assistant(self.ids, new_ids, self.mask)
         text = self.backend.decode(new_ids)

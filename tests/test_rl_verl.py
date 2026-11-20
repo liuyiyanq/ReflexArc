@@ -94,12 +94,15 @@ def test_mask_covers_only_planner_tokens(tmp_path) -> None:
 
 
 def test_truncation_ends_episode(tmp_path) -> None:
-    ep, policy, _ = run_episode(tmp_path, [DISPATCH, FINISH], [done()], response_length=len(DISPATCH.encode()) + 5)
+    n = len(DISPATCH.encode())
+    ep, policy, backend = run_episode(tmp_path, [DISPATCH, FINISH], [done()], response_length=n + 5)
     assert policy.truncated
     assert ep.turns[-1].action["action"] == "abort"
     assert TRUNCATED_ACTION.encode() not in bytes(policy.ids), "代为结束的动作不进 token 序列"
-    s = to_sample(policy, 0.0, response_length=len(DISPATCH.encode()) + 5, fallback_ids=[7])
-    assert len(s.response_ids) == len(s.response_mask) == len(DISPATCH.encode()) + 5
+    assert policy.mask == [1] * n, "超长的观测不并入"
+    assert len(policy.images) == backend.image_counts[-1] == 1, "截图跟着 token 一起回退"
+    s = to_sample(policy, 0.0, response_length=n + 5, fallback_ids=[7])
+    assert bytes(s.response_ids).decode() == DISPATCH and s.response_mask == [1] * n
 
 
 def test_env_failure_sample(tmp_path) -> None:

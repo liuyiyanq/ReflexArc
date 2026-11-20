@@ -7,7 +7,7 @@
 # 前置：envd 已起（configs/rl.yaml 的 envd 地址）、Verifier 服务已起（verifier_url，可留空）、
 #      runs/rl-data/{train,val}.parquet 已生成（scripts/rl_dataset.py）、rl 环境已装（UV_PROJECT_ENVIRONMENT）、
 #      仓库根目录有 .env；国内机器先 source /data/proxy.sh（TypeSafe 对中国大陆返回 451，见 docs/gpu-window.md）。
-#      envd 用 configs/envd.soak.yaml（每个应用最多 8 个实例）：同一任务的 G 条轨迹会挤在同一个池子里。
+#      envd 用 configs/envd.rl.yaml（实例数按训练集各应用的任务占比分）：同一任务的 G 条轨迹会挤在同一个池子里。
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -16,6 +16,10 @@ cd "$(dirname "$0")/../.."
 : "${TASKS_PER_STEP:=16}"
 : "${GROUP:=8}"
 : "${EXP:=grpo}"
+: "${RESPONSE_LEN:=10000}"
+MAX_LEN=$((4096 + RESPONSE_LEN))
+# 动态 batch 每个 micro-batch 的 token 预算，至少放得下一条最长的序列
+MB_TOKENS=$((MAX_LEN > 16384 ? MAX_LEN : 16384))
 export REFLEXARC_RL_CONFIG="${REFLEXARC_RL_CONFIG:-configs/rl.yaml}"
 export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-/data/venv-rl}"
 # FlashInfer 的采样算子启动时要用 nvcc 现编，租来的机器只有驱动没有 CUDA 工具链，退回 PyTorch 采样；
@@ -24,6 +28,8 @@ export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-/data/venv-rl}"
 # 搬回 GPU 再取 LoRA 部分，和 vLLM 的 9GB 权重叠在一起放不下，卸载策略下会跳过这一步；
 # 同理没装 flash-attn（verl 的 fsdp extra 要按 CUDA 版本装预编译包），训练侧用 PyTorch 的 sdpa，去填充也依赖 flash-attn，一并关掉。
 # vLLM 分到 0.55 张卡，扣掉权重后 KV 缓存只剩约 2GB：最大长度按 prompt + response 设，关掉 CUDA graph 省下它预留的显存。
+# logprob 和熵按 512 个位置分块算（use_fused_kernels），不一次性展开全词表 logits：回复 9k token 时后者要 20GB 以上。
+# CPU 卸载下每个 micro-batch 都要把整份参数搬上 GPU 一次，按 token 预算动态打包能少搬几倍（训练阶段 vLLM 在休眠，显存够）。
 # agent loop 不回传逐 token 概率，关掉 rollout 与训练侧概率对比的调试指标（它要读 rollout_log_probs）
 export VLLM_USE_FLASHINFER_SAMPLER=0
 
@@ -34,7 +40,7 @@ uv run --frozen --extra rl python -m verl.trainer.main_ppo \
   data.val_files=runs/rl-data/val.parquet \
   data.train_batch_size="$TASKS_PER_STEP" \
   data.max_prompt_length=4096 \
-  data.max_response_length="${RESPONSE_LEN:-10000}" \
+  data.max_response_length="$RESPONSE_LEN" \
   data.filter_overlong_prompts=false \
   data.return_raw_chat=true \
   +data.mm_processor_kwargs.max_pixels=368640 \
@@ -45,9 +51,12 @@ uv run --frozen --extra rl python -m verl.trainer.main_ppo \
   actor_rollout_ref.model.enable_gradient_checkpointing=true \
   +actor_rollout_ref.model.override_config.attn_implementation=sdpa \
   actor_rollout_ref.model.use_remove_padding=false \
+  actor_rollout_ref.model.use_fused_kernels=true \
   actor_rollout_ref.actor.optim.lr=1e-5 \
   actor_rollout_ref.actor.ppo_mini_batch_size="$TASKS_PER_STEP" \
   actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=1 \
+  actor_rollout_ref.actor.use_dynamic_bsz=true \
+  actor_rollout_ref.actor.ppo_max_token_len_per_gpu="$MB_TOKENS" \
   actor_rollout_ref.actor.use_kl_loss=true \
   actor_rollout_ref.actor.fsdp_config.model_dtype=bf16 \
   actor_rollout_ref.ref.fsdp_config.model_dtype=bf16 \
@@ -62,7 +71,7 @@ uv run --frozen --extra rl python -m verl.trainer.main_ppo \
   actor_rollout_ref.rollout.n="$GROUP" \
   actor_rollout_ref.rollout.tensor_model_parallel_size=1 \
   actor_rollout_ref.rollout.gpu_memory_utilization=0.55 \
-  actor_rollout_ref.rollout.max_model_len=$((4096 + ${RESPONSE_LEN:-10000})) \
+  actor_rollout_ref.rollout.max_model_len="$MAX_LEN" \
   actor_rollout_ref.rollout.free_cache_engine=true \
   actor_rollout_ref.rollout.enforce_eager=true \
   actor_rollout_ref.rollout.calculate_log_probs=false \

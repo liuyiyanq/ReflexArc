@@ -37,6 +37,9 @@ from reflexarc.rollout.loop import AgentLoop, LoopConfig
 from reflexarc.verifier.client import HttpVerifier
 
 ADV_ESTIMATOR = "grpo_drop_env"
+# 每回合 Planner 的生成上限，和采 SFT 数据时 teacher 的一致（正常动作不到 100 token）。
+# 不设时 vLLM 用剩余的 response_length，偶尔一条失控的回合会连续生成上万 token，拖住整步生成。
+TURN_MAX_TOKENS = 300
 
 
 def setup() -> None:
@@ -138,7 +141,7 @@ class VerlBackend:
         out = await self.loop.server_manager.generate(
             request_id=self.request_id,
             prompt_ids=ids,
-            sampling_params=self.sampling_params,
+            sampling_params={**self.sampling_params, "max_tokens": TURN_MAX_TOKENS},
             image_data=images or None,
         )
         self.metrics["num_preempted"] = self.metrics.get("num_preempted", 0) + max(0, out.num_preempted or 0)

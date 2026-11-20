@@ -42,9 +42,11 @@ class FakeServer:
         self.tokenizer = tokenizer
         self.outputs = outputs
         self.calls: list[tuple[int, int]] = []
+        self.max_tokens: list[int | None] = []
 
     async def generate(self, request_id, *, prompt_ids, sampling_params, image_data=None, **kwargs):
         self.calls.append((len(prompt_ids), len(image_data or [])))
+        self.max_tokens.append(sampling_params.get("max_tokens"))
         text = self.outputs.pop(0)
         return FakeTokenOutput(self.tokenizer.encode(text) + [self.tokenizer.convert_tokens_to_ids("<|im_end|>")])
 
@@ -107,6 +109,7 @@ def test_planner_agent_loop_tokens(tmp_path) -> None:
     out, server, processor = run(tmp_path, [DISPATCH, FINISH], [done()])
     tok = processor.tokenizer
     assert [n for _, n in server.calls] == [1, 2], "每回合生成时带上到目前为止的全部截图"
+    assert server.max_tokens == [val.TURN_MAX_TOKENS] * 2, "每回合单独限制生成长度"
     assert out.reward_score > 0.5 and out.extra_fields["success"] and not out.extra_fields["env_failure"]
     assert len(out.response_ids) == len(out.response_mask)
 

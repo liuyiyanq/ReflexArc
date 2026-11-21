@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 import random
 import re
 import statistics
@@ -114,7 +115,7 @@ def scrape(name: str) -> float:
 
 def sample() -> dict:
     ps = subprocess.run(["ps", "-axo", "pid,rss,command"], capture_output=True, text=True).stdout.splitlines()
-    envd_rss = sum(int(line.split()[1]) for line in ps if "bin/envd -config" in line and "grep" not in line)
+    envd_rss = sum(int(line.split()[1]) for line in ps if re.search(r"bin/envd\S* -config", line))
     chrome = sum(1 for line in ps if str(WORK_DIR) in line and "--type=" not in line)
     containers = subprocess.run(
         ["docker", "ps", "-q", "--filter", "name=reflexarc-env-"], capture_output=True, text=True
@@ -122,6 +123,8 @@ def sample() -> dict:
     leftovers = len(list(WORK_DIR.iterdir())) if WORK_DIR.exists() else 0
     return {
         "t": time.time(),
+        "load1": os.getloadavg()[0],
+        "mem_avail_gb": mem_available_gb(),
         "envd_rss_mb": envd_rss / 1024,
         "chrome_browsers": chrome,
         "containers": len(containers),
@@ -131,6 +134,14 @@ def sample() -> dict:
         "quarantined": scrape("envd_pool_quarantined_total"),
         "expired": scrape("envd_pool_leases_expired_total"),
     }
+
+
+def mem_available_gb() -> float | None:
+    meminfo = Path("/proc/meminfo")
+    if not meminfo.exists():
+        return None
+    m = re.search(r"^MemAvailable:\s+(\d+) kB", meminfo.read_text(), re.M)
+    return int(m.group(1)) / 1024 / 1024 if m else None
 
 
 def soak(args) -> None:
@@ -168,7 +179,7 @@ def soak(args) -> None:
         print(
             f"[{(s['t'] - samples[0]['t']) / 60:5.1f} min] 完成 {done} 条（Verify 失败 {failed}，异常 {len(errors)}）"
             f" envd {s['envd_rss_mb']:.0f}MB goroutines {s['goroutines']:.0f} 浏览器 {s['chrome_browsers']}"
-            f" 容器 {s['containers']} 实例 {s['instances']:.0f}",
+            f" 容器 {s['containers']} 实例 {s['instances']:.0f} load {s['load1']:.1f}",
             flush=True,
         )
     for t in threads:
@@ -193,6 +204,8 @@ def soak(args) -> None:
             "warm_p99": quantile(warm, 0.99),
         },
         "episode_s_p50": quantile([r["total_s"] for r in results], 0.5),
+        "max_load1": max(s["load1"] for s in samples),
+        "min_mem_avail_gb": min((s["mem_avail_gb"] for s in samples if s["mem_avail_gb"] is not None), default=None),
         "leak_check": {
             "max_chrome_browsers": max(s["chrome_browsers"] for s in samples),
             "max_containers": max(s["containers"] for s in samples),

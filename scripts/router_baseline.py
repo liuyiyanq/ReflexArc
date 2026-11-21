@@ -3,6 +3,9 @@
 uv run python scripts/router_baseline.py fit runs/bench-jev/fast --out runs/router
 uv run python scripts/router_baseline.py run runs/router/scores.json --tau 0.5 --out runs/bench-router
 uv run python scripts/router_baseline.py run runs/router/scores.json --split test --repeats 5 --out runs/eval02-score
+# 评测用：只在 train、val 上训练，test、test_app 只打分
+uv run python scripts/router_baseline.py fit runs/bench-jev/fast --splits train val \
+    --predict-splits test test_app --out runs/router-heldout
 """
 
 import argparse
@@ -16,7 +19,7 @@ from reflexarc.data.splits import SPLITS, Manifest
 from reflexarc.data.tasks import load_tasks
 from reflexarc.data.writer import TrajectoryWriter, read_episodes
 from reflexarc.eval.benchmark import render_markdown, summarize
-from reflexarc.eval.router_model import cross_fit, samples_from
+from reflexarc.eval.router_model import cross_fit, fit_predict, samples_from
 from reflexarc.executors.gateway import Gateway, GatewayConfig
 from reflexarc.executors.jev import JevExecutor
 from reflexarc.executors.vision import VisionExecutor
@@ -32,9 +35,12 @@ ROOT = Path(__file__).resolve().parents[1]
 def fit(args) -> None:
     tasks = load_tasks()
     split_of = Manifest.load().task_splits(tasks)
-    episodes = [ep for r in args.runs for ep in read_episodes(Path(r)) if split_of.get(ep.task_id) in args.splits]
-    samples = samples_from(episodes, tasks)
+    episodes = [ep for r in args.runs for ep in read_episodes(Path(r))]
+    samples = samples_from([ep for ep in episodes if split_of.get(ep.task_id) in args.splits], tasks)
     scores, auc = cross_fit(samples)
+    if args.predict_splits:
+        targets = samples_from([ep for ep in episodes if split_of.get(ep.task_id) in args.predict_splits], tasks)
+        scores |= fit_predict(samples, targets)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     by_instruction = {tasks[t].instruction: p for t, p in scores.items()}
@@ -80,6 +86,13 @@ def main() -> None:
     f.add_argument("runs", nargs="+")
     f.add_argument("--out", required=True)
     f.add_argument("--splits", nargs="+", choices=SPLITS, default=["train", "val", "test"], help="只用这些集合的任务")
+    f.add_argument(
+        "--predict-splits",
+        nargs="*",
+        choices=SPLITS,
+        default=[],
+        help="这些集合只打分不训练：用 --splits 上拟合的模型预测",
+    )
     r = sub.add_parser("run")
     r.add_argument("scores")
     r.add_argument("--tau", type=float, default=0.5)

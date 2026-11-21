@@ -2,6 +2,7 @@
 
 uv run python scripts/router_baseline.py fit runs/bench-jev/fast --out runs/router
 uv run python scripts/router_baseline.py run runs/router/scores.json --tau 0.5 --out runs/bench-router
+uv run python scripts/router_baseline.py run runs/router/scores.json --split test --repeats 5 --out runs/eval02-score
 """
 
 import argparse
@@ -55,13 +56,18 @@ async def run(args) -> None:
     executors = {"jev": JevExecutor(gw), "vision": VisionExecutor(gw)}
     policy = ScoredRouter(scores=data["by_instruction"], tau=args.tau)
     out = Path(args.out)
-    jobs = [(tasks[k], 0) for k in sorted(tasks) if k in data["by_task"]]
+    split_of = Manifest.load().task_splits(tasks)
+    keys = [k for k in sorted(tasks) if k in data["by_task"] and (args.split is None or split_of.get(k) == args.split)]
+    jobs = [(tasks[k], seed) for seed in range(args.repeats) for k in keys]
     async with EnvClient("127.0.0.1:50051") as client:
         loop = AgentLoop(client, policy, executors, gw, TrajectoryWriter(out / "score"), cfg=LoopConfig(split="bench"))
         await run_batch(loop, jobs, args.concurrency)
+    scope = f"（{args.split}）" if args.split else ""
     s = summarize(f"路由小模型（τ={args.tau:g}）", list(read_episodes(out / "score")), tasks)
     report = render_markdown(
-        "路由小模型基线", [s], {"交叉拟合 AUC": f"{data['auc']:.3f}", "任务集": f"{len(jobs)} 个任务 × 1 次"}
+        "路由小模型基线",
+        [s],
+        {"交叉拟合 AUC": f"{data['auc']:.3f}", "任务集": f"{len(keys)} 个任务{scope} × {args.repeats} 次"},
     )
     (out / "report.md").write_text(report)
     print(report.split("## 按任务标签")[0])
@@ -77,6 +83,8 @@ def main() -> None:
     r = sub.add_parser("run")
     r.add_argument("scores")
     r.add_argument("--tau", type=float, default=0.5)
+    r.add_argument("--split", choices=SPLITS, help="只跑划分清单里这个集合的任务")
+    r.add_argument("--repeats", type=int, default=1)
     r.add_argument("--concurrency", type=int, default=8)
     r.add_argument("--out", required=True)
     args = ap.parse_args()

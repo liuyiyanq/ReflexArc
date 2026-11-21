@@ -79,3 +79,14 @@ def cross_fit(samples: list[Sample], folds: int = 5, seed: int = 0) -> tuple[dic
         by_task.setdefault(s.task_id, []).append(float(p))
     auc = roc_auc_score(y, pred) if len(set(y)) > 1 else float("nan")
     return {t: float(np.mean(v)) for t, v in by_task.items()}, float(auc)
+
+
+def fit_predict(train: list[Sample], targets: list[Sample], seed: int = 0) -> dict[str, float]:
+    """在 train 上拟合一个模型，给 targets 里每个任务打分；targets 的标签不参与训练。"""
+    model = LogisticRegression(C=1.0, max_iter=1000, class_weight="balanced", random_state=seed)
+    model.fit(featurize([s.features for s in train], [s.instruction for s in train]), [s.label for s in train])
+    pred = model.predict_proba(featurize([s.features for s in targets], [s.instruction for s in targets]))[:, 1]
+    by_task: dict[str, list[float]] = {}
+    for s, p in zip(targets, pred, strict=True):
+        by_task.setdefault(s.task_id, []).append(float(p))
+    return {t: float(np.mean(v)) for t, v in by_task.items()}

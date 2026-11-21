@@ -4,7 +4,7 @@ import json
 from reflexarc.data.schema import Episode, ExecutorCall, PlannerTurn
 from reflexarc.data.tasks import TaskSpec
 from reflexarc.env.v1 import env_pb2 as pb
-from reflexarc.eval.router_model import cross_fit, samples_from
+from reflexarc.eval.router_model import cross_fit, fit_predict, samples_from
 from reflexarc.executors.base import ExecutorCard
 from reflexarc.planner.prompt import PlannerContext
 from reflexarc.rollout.policy import ScoredRouter
@@ -44,6 +44,20 @@ def test_cross_fit_learns_canvas_signal() -> None:
     scores, auc = cross_fit(samples)
     assert auc > 0.9
     assert scores["app.t.1"] > 0.5 > scores["app.t.0"]
+
+
+def test_fit_predict_ignores_target_labels() -> None:
+    tasks, train, targets = {}, [], []
+    for i in range(20):
+        canvas = i % 2 == 0
+        tid = f"app.t.{i}"
+        tasks[tid] = TaskSpec(
+            id=tid, app="a", fixture="f", instruction=("看图" if canvas else "填表") + str(i), max_turns=4
+        )
+        (train if i < 16 else targets).append(make(tid, canvas, success=not canvas if i < 16 else canvas))
+    scores = fit_predict(samples_from(train, tasks), samples_from(targets, tasks))
+    assert set(scores) == {"app.t.16", "app.t.17", "app.t.18", "app.t.19"}
+    assert scores["app.t.17"] > 0.5 > scores["app.t.16"]
 
 
 def test_scored_router_first_dispatch() -> None:

@@ -6,7 +6,7 @@ from reflexarc.data.schema import PrimitiveStep, VerifierOutput
 from reflexarc.env.v1 import env_pb2 as pb
 from reflexarc.executors.base import ExecResult, ExecutorCard
 from reflexarc.planner.actions import Abort, ActionParseError, Dispatch, Finish, parse_action
-from reflexarc.planner.prompt import ContextLimitError, PlannerContext, TurnFeedback
+from reflexarc.planner.prompt import ContextLimitError, PlannerContext, TurnFeedback, clip_lines, text_tokens
 
 CARDS = [
     ExecutorCard(name="jev", description="读控件列表、按编号操作，快且便宜", weak_on=("iframe", "canvas")),
@@ -118,3 +118,36 @@ def test_parse_action_valid(text, want) -> None:
 def test_parse_action_invalid(text, want_msg) -> None:
     with pytest.raises(ActionParseError, match=want_msg):
         parse_action(text, EXECUTORS)
+
+
+def test_clip_lines() -> None:
+    assert clip_lines("a\nb", 100) == "a\nb"
+    text = "\n".join(f"按钮 第{i}行" for i in range(200))
+    out = clip_lines(text, 100)
+    assert text_tokens(out.rsplit("\n", 1)[0]) <= 100
+    assert out.startswith("按钮 第0行") and out.endswith("行，已省略）")
+
+
+def test_teacher_hint_not_in_context() -> None:
+    import asyncio
+
+    from reflexarc.rollout.policy import TeacherPolicy
+
+    class FakeGateway:
+        def __init__(self) -> None:
+            self.sent = None
+
+        async def chat(self, role, messages, max_tokens, temperature):
+            self.sent = messages
+
+            class R:
+                text, input_tokens, output_tokens, cost_usd = '{"action": "abort", "reason": "x"}', 1, 1, 0.0
+
+            return R()
+
+    gw = FakeGateway()
+    ctx = PlannerContext(cards=[], instruction="任务A")
+    before = ctx.messages()[0]["content"]
+    asyncio.run(TeacherPolicy(gw, hints={"任务A": "参考计划：先查后改"}).decide(ctx, pb.Observation(), None))
+    assert gw.sent[0]["content"].endswith("参考计划：先查后改")
+    assert ctx.messages()[0]["content"] == before

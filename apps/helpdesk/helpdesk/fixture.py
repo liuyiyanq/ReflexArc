@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import insert, select
 from sqlalchemy.engine import Engine
 
-from helpdesk.schema import approvals, comments, metadata, tickets
+from helpdesk.schema import approvals, comments, daily_stats, duty, kb_articles, metadata, prefs, tickets
 
 BASE_TIME = datetime(2026, 5, 12, 9, 0)
 CURRENT_USER = "王磊"
@@ -86,6 +86,31 @@ APPROVALS = [
 ]
 
 
+# 近 7 天每天各分类新建的工单数，只画在 Canvas 统计图上
+STATS = {
+    "2026-05-06": (3, 2, 4, 1, 2),
+    "2026-05-07": (2, 5, 3, 2, 1),
+    "2026-05-08": (4, 7, 2, 3, 2),
+    "2026-05-09": (1, 1, 2, 0, 1),
+    "2026-05-10": (0, 1, 1, 1, 0),
+    "2026-05-11": (5, 3, 4, 2, 3),
+    "2026-05-12": (3, 2, 1, 2, 1),
+}
+
+# 标题、正文、状态
+KB = [
+    ("VPN 连接指南", "先确认客户端版本不低于 5.2，再用域账号登录；仍连不上请提交网络类工单。", "published"),
+    ("打印机卡纸处理", "先打开后盖检查定影单元有没有残纸，再清理进纸辊。", "draft"),
+    ("新员工账号开通流程", "人事部提交工单后，IT 在一个工作日内开通邮箱和域账号。", "published"),
+    ("密码重置说明", "域账号密码可在自助平台重置，邮箱密码同步更新。", "published"),
+    ("共享盘权限申请", "在工单里写明目录路径和需要的权限，由部门负责人审批。", "draft"),
+]
+
+# 周一到周日的值班人
+DUTY = ["李娜", "李楠", "陈静", "刘洋", "张薇", "张伟", "王磊"]
+PREFS = {"auto_assign": "on", "sms_remind": "off"}
+
+
 def generate(seed: int) -> dict[str, list[dict[str, Any]]]:
     rng = random.Random(seed)
     n = len(TICKETS)
@@ -137,7 +162,30 @@ def generate(seed: int) -> dict[str, list[dict[str, Any]]]:
                 "decided_at": submitted + timedelta(hours=2) if status != "pending" else None,
             }
         )
-    return {"tickets": ticket_rows, "comments": comment_rows, "approvals": approval_rows}
+    stats_rows = [
+        {"day": day, "category": c, "count": n}
+        for day, counts in STATS.items()
+        for c, n in zip(CATEGORIES, counts, strict=True)
+    ]
+    kb_rows = [
+        {
+            "id": i,
+            "title": t,
+            "body": b,
+            "status": st,
+            "updated_at": BASE_TIME - timedelta(days=10 - i, minutes=rng.randint(0, 50)),
+        }
+        for i, (t, b, st) in enumerate(KB, start=1)
+    ]
+    return {
+        "tickets": ticket_rows,
+        "comments": comment_rows,
+        "approvals": approval_rows,
+        "daily_stats": stats_rows,
+        "kb_articles": kb_rows,
+        "duty": [{"weekday": i, "agent": a} for i, a in enumerate(DUTY, start=1)],
+        "prefs": [{"name": k, "value": v} for k, v in PREFS.items()],
+    }
 
 
 def build_template(engine: Engine, seed: int) -> None:
@@ -148,6 +196,8 @@ def build_template(engine: Engine, seed: int) -> None:
         conn.execute(insert(tickets), data["tickets"])
         conn.execute(insert(comments), data["comments"])
         conn.execute(insert(approvals), data["approvals"])
+        for table in (daily_stats, kb_articles, duty, prefs):
+            conn.execute(insert(table), data[table.name])
 
 
 def table_hashes(engine: Engine) -> dict[str, str]:

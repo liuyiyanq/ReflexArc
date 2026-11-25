@@ -38,6 +38,7 @@ MESSAGES = {
     "refund_approved": "退款已同意",
     "refund_rejected": "退款已拒绝",
     "settings_saved": "设置已保存",
+    "shipping_saved": "物流设置已保存",
 }
 
 templates.env.globals.update(

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ day.month }} 月 {{ day.day }} 日订单{% endblock %}
+{% block content %}
+<p class="summary">共 {{ rows | length }} 单：{% for k, v in ORDER_STATUS.items() %}{{ v }} {{ by_status[k] }} 单{{ '，' if not loop.last }}{% endfor %}</p>
+<table>
+  <thead><tr><th>订单号</th><th>客户</th><th>金额</th><th>状态</th><th>下单时间</th></tr></thead>
+  <tbody>
+  {% for o in rows %}
+    <tr><td><a href="/orders/{{ o.order_no }}">{{ o.order_no }}</a></td><td>{{ o.customer }}</td><td>{{ o.total | money }}</td>
+      <td>{{ ORDER_STATUS[o.status] }}</td><td>{{ o.created_at | dt }}</td></tr>
+  {% else %}
+    <tr><td colspan="5" class="empty">当天没有订单</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p><a href="/sales">返回销量统计</a></p>
+{% endblock %}

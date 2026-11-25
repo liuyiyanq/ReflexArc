@@ -12,6 +12,7 @@
     <a href="/" class="{{ 'active' if path == '/' or path.startswith('/month') }}">收入总览</a>
     <a href="/regions" class="{{ 'active' if path.startswith('/regions') }}">区域分布</a>
     <a href="/alerts" class="{{ 'active' if path.startswith('/alerts') }}">告警规则</a>
+    <a href="/report" class="{{ 'active' if path.startswith('/report') }}">数据报表</a>
   </nav>
   <main>
     <h1>{{ self.title() }}</h1>

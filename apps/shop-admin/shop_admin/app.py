@@ -20,7 +20,7 @@ from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.engine import Engine
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from shop_admin import orders, products, refunds
+from shop_admin import insights, orders, products, refunds
 from shop_admin.schema import orders as orders_t
 from shop_admin.schema import products as products_t
 from shop_admin.schema import refunds as refunds_t
@@ -39,7 +39,7 @@ def create_app(db: Engine | None = None, redis: Redis | None = None, reset_token
     app.state.shop = AppState()
 
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
-    for module in (products, orders, refunds):
+    for module in (products, orders, refunds, insights):
         app.include_router(module.router)
 
     @app.exception_handler(StarletteHTTPException)

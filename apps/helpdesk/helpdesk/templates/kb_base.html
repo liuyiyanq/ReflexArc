@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><link rel="stylesheet" href="/static/kb.css"></head>
+<body>
+  <div class="bar"><b>知识库</b><a href="/kb/frame">文章列表</a><a href="/kb/frame/new">新建文章</a></div>
+  {% if msg %}<div class="toast" role="status">{{ msg }}</div>{% endif %}
+  {% block content %}{% endblock %}
+</body>
+</html>

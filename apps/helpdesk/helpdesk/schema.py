@@ -54,3 +54,41 @@ approvals = Table(
     Column("submitted_at", DateTime, nullable=False),
     Column("decided_at", DateTime, nullable=True),
 )
+
+# 以下几张表给跨页面任务用：Canvas 统计图、iframe 里的知识库、封闭 Shadow DOM 的值班设置
+
+daily_stats = Table(
+    "daily_stats",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    # YYYY-MM-DD
+    Column("day", String(10), nullable=False),
+    Column("category", String(16), nullable=False),
+    Column("count", Integer, nullable=False),
+)
+
+kb_articles = Table(
+    "kb_articles",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("title", String(32), nullable=False),
+    Column("body", Text, nullable=False),
+    # draft / published
+    Column("status", String(16), nullable=False),
+    Column("updated_at", DateTime, nullable=False),
+)
+
+# 1-7 对应周一到周日
+duty = Table(
+    "duty",
+    metadata,
+    Column("weekday", Integer, primary_key=True, autoincrement=False),
+    Column("agent", String(16), nullable=False),
+)
+
+prefs = Table(
+    "prefs",
+    metadata,
+    Column("name", String(32), primary_key=True),
+    Column("value", String(16), nullable=False),
+)

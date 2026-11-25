@@ -17,6 +17,9 @@ MAX_CONTEXT_TOKENS = 16_000
 # 768 宽截图在 Qwen3-VL 里约 360 个视觉 token
 IMAGE_TOKENS = 360
 MESSAGE_SUMMARY_CHARS = 200
+# 每次观测里无障碍树的 token 上限：历史只追加不改写，旧观测无法事后压缩，只能在写入时就控制长度。
+# 门槛实验里 teacher 的观测中位数约 390、P90 约 960 token，按 600 截断后 14k 预算能放下 12 回合以上
+AX_MAX_TOKENS = 600
 
 SYSTEM_TEMPLATE = """你是网页自动化任务的规划器。你不直接操作页面，\
 而是把任务拆成子目标，交给合适的执行器去做，并根据结果决定下一步。
@@ -25,12 +28,16 @@ SYSTEM_TEMPLATE = """你是网页自动化任务的规划器。你不直接操�
 {cards}
 
 每一回合只输出一个 JSON 对象，不要输出其他内容：
-{{"action": "dispatch", "executor": "执行器名", "subgoal": "一个具体、可在几步内完成的子目标", "max_steps": 6}}
+{{"action": "dispatch", "executor": "执行器名", "subgoal": "一个页面上的一件具体的事", "max_steps": 10}}
 {{"action": "finish", "answer": "信息检索类任务填答案，其他任务留空"}}
 {{"action": "abort", "reason": "无法完成的原因"}}
 
 规则：
-- 执行器自报的结果不一定可信，以页面观测和完成度估计为准。
+- 一个子目标对应一个页面上的一件事，比如“在某页查出某个值”或“在某页填完并提交某个表单”，一般给 8–12 步；\
+不要把“点一个链接”这样的单步操作单独派出去。
+- 子目标要写清楚去哪个页面、做什么；填表时按表单顺序写出每个字段和值；查值时要求“只回答值本身”。
+- 前面查到的值，直接写进后面的子目标里。
+- 执行器自报的结果不一定可信，以页面观测和完成度估计为准；核对不了时，可以派执行器去页面上查看确认。
 - 子目标没有完成时，可以换个写法重试，或交给其他执行器。
 - 页面含 iframe、Canvas 或 Shadow DOM 时，DOM 类执行器可能看不到目标元素，考虑交给视觉执行器。
 - 确认任务已经完成后再输出 finish。"""
@@ -111,8 +118,23 @@ def render_observation(obs: pb.Observation) -> str:
     ]
     return (
         f"当前页面：{obs.title}\nURL：{obs.url}\n页面特征：{'，'.join(feats)}\n"
-        f"无障碍树：\n{obs.ax_tree.rstrip() or '（空）'}"
+        f"无障碍树：\n{clip_lines(obs.ax_tree.rstrip(), AX_MAX_TOKENS) or '（空）'}"
     )
+
+
+def clip_lines(text: str, max_tokens: int) -> str:
+    """按行截断到 max_tokens 以内，截掉的部分用一行说明代替。"""
+    if text_tokens(text) <= max_tokens:
+        return text
+    out, used = [], 0
+    lines = text.split("\n")
+    for line in lines:
+        cost = text_tokens(line) + 1
+        if used + cost > max_tokens:
+            break
+        out.append(line)
+        used += cost
+    return "\n".join(out) + f"\n…（后面还有 {len(lines) - len(out)} 行，已省略）"
 
 
 def render_feedback(fb: TurnFeedback) -> str:

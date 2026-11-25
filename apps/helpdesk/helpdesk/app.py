@@ -1,4 +1,5 @@
-"""工单与审批：工单列表（分页、多条件筛选、批量操作）、工单详情（自动补全指派、状态流转、评论），审批单的同意和驳回。
+"""工单与审批：工单列表（分页、多条件筛选、批量操作）、工单详情（自动补全指派、状态流转、评论），审批单的同意和驳回；
+另有 Canvas 工单统计图、iframe 里的知识库、封闭 Shadow DOM 的值班设置，供跨页面任务使用。
 
 启动：uvicorn helpdesk.app:create_app --factory
 环境变量：DATABASE_URL、RESET_TOKEN；REDIS_URL 可选，本应用不使用 Redis。
@@ -20,7 +21,7 @@ from sqlalchemy.engine import Engine
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from helpdesk.fixture import AGENTS, CATEGORIES, CURRENT_USER
-from helpdesk.schema import approvals, comments, tickets
+from helpdesk.schema import approvals, comments, daily_stats, duty, kb_articles, prefs, tickets
 
 PAGE_SIZE = 10
 STATUS = {"open": "待处理", "in_progress": "处理中", "resolved": "已解决", "closed": "已关闭"}
@@ -35,13 +36,19 @@ MESSAGES = {
     "commented": "评论已发布",
     "bulk": "批量操作已完成",
     "decided": "审批已提交",
+    "saved": "值班设置已保存",
+    "kb": "文章已更新",
+    "kb_created": "文章已创建",
 }
+WEEKDAYS = "一二三四五六日"
+SWITCHES = {"auto_assign": "自动指派", "sms_remind": "短信提醒"}
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.globals.update(
     STATUS=STATUS, PRIORITY=PRIORITY, KIND=KIND, DECISION=DECISION, AGENTS=AGENTS, USER=CURRENT_USER
 )
 templates.env.filters["no"] = lambda i: f"T-{1000 + i}"
+templates.env.filters["cn_day"] = lambda d: f"{int(d[5:7])} 月 {int(d[8:10])} 日"
 
 
 def create_app(db: Engine | None = None, reset_token: str | None = None) -> FastAPI:
@@ -71,7 +78,8 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
     def http_error(request: Request, exc: StarletteHTTPException):
         if request.url.path.startswith("/__"):
             return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
-        return render(request, "error.html", exc.status_code, detail=exc.detail)
+        name = "kb_error.html" if request.url.path.startswith("/kb/frame") else "error.html"
+        return render(request, name, exc.status_code, detail=exc.detail)
 
     @app.get("/")
     def home():
@@ -285,6 +293,100 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
                 .values(status=decision, comment=comment.strip()[:128], decided_at=now())
             )
         return back(f"/approvals/{approval_id}", "decided")
+
+    @app.get("/stats")
+    def stats(request: Request):
+        with engine.connect() as conn:
+            daily = conn.execute(
+                select(daily_stats.c.day, func.sum(daily_stats.c.count))
+                .group_by(daily_stats.c.day)
+                .order_by(daily_stats.c.day)
+            )
+            series = [{"day": d, "n": int(n)} for d, n in daily]
+        return render(request, "stats.html", series=series)
+
+    @app.get("/stats/{day}")
+    def stats_detail(request: Request, day: str):
+        with engine.connect() as conn:
+            rows = conn.execute(
+                select(daily_stats.c.category, daily_stats.c.count).where(daily_stats.c.day == day)
+            ).all()
+        if not rows:
+            raise HTTPException(404, "没有这一天的统计数据")
+        by = dict(rows)
+        rows = [(c, by.get(c, 0)) for c in CATEGORIES]
+        return render(request, "stats_day.html", day=day, rows=rows, total=sum(by.values()))
+
+    @app.get("/kb")
+    def kb_page(request: Request):
+        return render(request, "kb.html")
+
+    @app.get("/kb/frame")
+    def kb_list(request: Request):
+        with engine.connect() as conn:
+            rows = conn.execute(select(kb_articles).order_by(kb_articles.c.id)).mappings().all()
+        return render(request, "kb_list.html", rows=rows)
+
+    @app.get("/kb/frame/new")
+    def kb_new(request: Request):
+        return render(request, "kb_new.html")
+
+    @app.get("/kb/frame/{article_id}")
+    def kb_view(request: Request, article_id: int):
+        with engine.connect() as conn:
+            a = conn.execute(select(kb_articles).where(kb_articles.c.id == article_id)).mappings().first()
+        if a is None:
+            raise HTTPException(404, "文章不存在")
+        return render(request, "kb_view.html", a=a)
+
+    @app.post("/kb/frame")
+    def kb_create(title: str = Form(""), body: str = Form(""), publish: str = Form("")):
+        title = title.strip()
+        if not title:
+            raise HTTPException(400, "请填写标题")
+        with engine.begin() as conn:
+            conn.execute(
+                insert(kb_articles).values(
+                    title=title[:32],
+                    body=body.strip(),
+                    status="published" if publish == "1" else "draft",
+                    updated_at=now(),
+                )
+            )
+        return back("/kb/frame", "kb_created")
+
+    @app.post("/kb/frame/{article_id}/publish")
+    def kb_publish(article_id: int):
+        with engine.begin() as conn:
+            a = conn.execute(select(kb_articles).where(kb_articles.c.id == article_id)).mappings().first()
+            if a is None:
+                raise HTTPException(404, "文章不存在")
+            status = "draft" if a["status"] == "published" else "published"
+            conn.execute(
+                update(kb_articles).where(kb_articles.c.id == article_id).values(status=status, updated_at=now())
+            )
+        return back("/kb/frame", "kb")
+
+    @app.get("/duty")
+    def duty_page(request: Request):
+        with engine.connect() as conn:
+            agents = dict(conn.execute(select(duty.c.weekday, duty.c.agent)).all())
+            p = dict(conn.execute(select(prefs.c.name, prefs.c.value)).all())
+        return render(request, "duty.html", agents=agents, p=p, weekdays=WEEKDAYS, switches=SWITCHES)
+
+    @app.post("/duty")
+    async def save_duty(request: Request):
+        form = await request.form()
+        with engine.begin() as conn:
+            for i in range(1, 8):
+                who = str(form.get(f"day{i}", ""))
+                if who not in AGENTS:
+                    raise HTTPException(400, f"周{WEEKDAYS[i - 1]}的值班人不合法")
+                conn.execute(update(duty).where(duty.c.weekday == i).values(agent=who))
+            for k in SWITCHES:
+                v = "on" if form.get(k) == "on" else "off"
+                conn.execute(update(prefs).where(prefs.c.name == k).values(value=v))
+        return back("/duty", "saved")
 
     @app.post("/__reset")
     def internal_reset(request: Request, seed: int = 0, now: str = ""):

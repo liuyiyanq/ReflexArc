@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 from helpdesk.app import create_app
 from helpdesk.fixture import build_template, table_hashes
-from helpdesk.schema import approvals, comments, tickets
+from helpdesk.schema import approvals, comments, duty, kb_articles, prefs, tickets
 from sqlalchemy import create_engine, select
 from sqlalchemy.pool import StaticPool
 
@@ -102,4 +102,41 @@ def test_approvals(client, db) -> None:
 def test_reset_and_hash(client, db) -> None:
     assert client.post("/__reset").status_code == 404
     assert client.get("/__health").json() == {"ok": True}
-    assert len(table_hashes(db)) == 3
+    assert len(table_hashes(db)) == 7
+
+
+def test_stats_kb_duty(client, db) -> None:
+    html = client.get("/stats").text
+    assert 'id="stats-chart"' in html and '"n": 18' in html
+    day = client.get("/stats/2026-05-08").text
+    assert "<td>网络</td><td>7</td>" in day and "<td>18</td>" in day
+    assert client.get("/stats/2026-04-01").status_code == 404
+
+    assert 'id="kb-frame"' in client.get("/kb").text
+    assert "打印机卡纸处理" in client.get("/kb/frame").text
+    r = client.post("/kb/frame/2/publish")
+    assert r.status_code == 200 and "文章已更新" in r.text
+    r = client.post("/kb/frame", data={"title": "VPN 断线排查", "body": "联系人：刘洋", "publish": "1"})
+    assert "文章已创建" in r.text
+    assert client.post("/kb/frame", data={"title": " "}).status_code == 400
+    with db.connect() as conn:
+        assert dict(conn.execute(select(kb_articles.c.title, kb_articles.c.status)).all()) == {
+            "VPN 连接指南": "published",
+            "打印机卡纸处理": "published",
+            "新员工账号开通流程": "published",
+            "密码重置说明": "published",
+            "共享盘权限申请": "draft",
+            "VPN 断线排查": "published",
+        }
+
+    assert '<hd-select name="day2" value="李楠"' in client.get("/duty").text
+    form = {f"day{i}": a for i, a in enumerate(["李娜", "李楠", "陈静", "刘洋", "张伟", "张伟", "王磊"], start=1)}
+    r = client.post("/duty", data={**form, "auto_assign": "on", "sms_remind": "on"})
+    assert "值班设置已保存" in r.text
+    assert client.post("/duty", data={**form, "day3": "路人"}).status_code == 400
+    with db.connect() as conn:
+        assert conn.execute(select(duty.c.agent).where(duty.c.weekday == 5)).scalar_one() == "张伟"
+        assert dict(conn.execute(select(prefs.c.name, prefs.c.value)).all()) == {
+            "auto_assign": "on",
+            "sms_remind": "on",
+        }

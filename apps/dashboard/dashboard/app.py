@@ -131,6 +131,13 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
             conn.execute(delete(annotations).where(annotations.c.id == note_id))
         return back(f"/month/{day:%Y-%m}", "annotation_deleted")
 
+    @app.get("/report")
+    def report(request: Request):
+        with engine.connect() as conn:
+            months = conn.execute(select(monthly).order_by(monthly.c.month)).mappings().all()
+            regs = conn.execute(select(regions).order_by(regions.c.revenue.desc())).mappings().all()
+        return render(request, "report.html", months=months, regs=regs)
+
     @app.get("/regions")
     def region_page(request: Request):
         with engine.connect() as conn:

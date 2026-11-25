@@ -88,6 +88,7 @@ def test_context_limit() -> None:
         ('{"action":"dispatch","executor":"jev","subgoal":"打开订单","max_steps":4}', Dispatch("jev", "打开订单", 4)),
         ('{"action":"dispatch","executor":"vision","subgoal":" 点击柱状图 "}', Dispatch("vision", "点击柱状图", 6)),
         ('```json\n{"action":"finish","answer":"广州"}\n```', Finish("广州")),
+        ('{"action":"finish","answer":"广州"}\n```', Finish("广州")),
         ('{"action":"finish","answer":12846.5}', Finish("12846.5")),
         ('{"action":"finish"}', Finish("")),
         ('{"action":"abort","reason":"页面缺少入口"}', Abort("页面缺少入口")),

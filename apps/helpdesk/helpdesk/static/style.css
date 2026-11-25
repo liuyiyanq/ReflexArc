@@ -66,3 +66,9 @@ input, textarea { padding: 5px 8px; border: 1px solid #d0d3d6; border-radius: 4p
 .tabs a { padding: 6px 16px; background: #fff; color: #1f2329; text-decoration: none; border-bottom: 2px solid transparent; }
 .tabs a.active { border-bottom-color: #1664ff; color: #1664ff; }
 .modal textarea { width: 100%; }
+canvas { background: #fff; display: block; }
+.narrow-table { max-width: 400px; }
+.narrow-table .total td { font-weight: 600; }
+iframe#kb-frame { width: 100%; max-width: 900px; height: 440px; border: 1px solid #d0d3d6; background: #fff; }
+.form .row { display: flex; align-items: center; gap: 16px; }
+.form .row .field-name { width: 80px; }

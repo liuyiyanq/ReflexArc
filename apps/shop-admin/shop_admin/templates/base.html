@@ -13,7 +13,9 @@
     <a href="/products" class="{{ 'active' if path.startswith('/products') }}">商品管理</a>
     <a href="/orders" class="{{ 'active' if path.startswith('/orders') }}">订单管理</a>
     <a href="/refunds" class="{{ 'active' if path.startswith('/refunds') }}">退款管理</a>
+    <a href="/sales" class="{{ 'active' if path.startswith('/sales') }}">销量统计</a>
     <a href="/settings" class="{{ 'active' if path.startswith('/settings') }}">店铺设置</a>
+    <a href="/shipping" class="{{ 'active' if path.startswith('/shipping') }}">物流设置</a>
   </nav>
   <main>
     <h1>{{ self.title() }}</h1>
@@ -30,5 +32,6 @@
     </div>
   </div>
   <script src="/static/app.js"></script>
+  {% block script %}{% endblock %}
 </body>
 </html>

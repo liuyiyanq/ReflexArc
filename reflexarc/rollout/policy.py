@@ -142,12 +142,21 @@ class VerifierRouter(RuleRouter):
 
 @dataclass
 class TeacherPolicy:
+    """hints 以任务指令为键：采集 SFT 数据时给 teacher 的参考计划，只在调用模型时临时拼进 system prompt，
+    不进 PlannerContext，所以轨迹里记录的提示文本和学生训练时看到的完全一样。"""
+
     gateway: Gateway
     role: str = "teacher"
     name: str = "teacher"
+    temperature: float = 0.0
+    hints: dict[str, str] = field(default_factory=dict)
 
     async def decide(self, ctx: PlannerContext, obs: pb.Observation, last: TurnFeedback | None) -> Decision:
-        r = await self.gateway.chat(self.role, ctx.messages(), max_tokens=300)
+        messages = ctx.messages()
+        hint = self.hints.get(ctx.instruction)
+        if hint:
+            messages[0] = {"role": "system", "content": messages[0]["content"] + "\n\n" + hint}
+        r = await self.gateway.chat(self.role, messages, max_tokens=300, temperature=self.temperature)
         return Decision(r.text, r.input_tokens, r.output_tokens, r.cost_usd)
 
 

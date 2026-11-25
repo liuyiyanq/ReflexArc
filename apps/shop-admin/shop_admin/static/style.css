@@ -47,3 +47,8 @@ legend { font-weight: 500; padding: 0; margin-bottom: 4px; }
 .modal-mask[hidden] { display: none; }
 .modal { background: #fff; padding: 20px 24px; border-radius: 6px; min-width: 340px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.hint { color: #646a73; margin: 0 0 8px; }
+.summary { margin: 0 0 12px; }
+canvas { background: #fff; display: block; }
+.form .row { display: flex; align-items: center; gap: 16px; margin-top: 10px; }
+.form .field-name { width: 120px; font-weight: 500; }

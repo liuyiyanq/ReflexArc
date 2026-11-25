@@ -11,7 +11,7 @@ from sqlalchemy import create_engine, text
 
 from helpdesk.fixture import build_template, table_hashes
 
-FIXTURES = {"tpl_helpdesk_v1": 20260512}
+FIXTURES = {"tpl_helpdesk_v1": 20260512, "tpl_helpdesk_v2": 20260512}
 
 
 def main() -> None:

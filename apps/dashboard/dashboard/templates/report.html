@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}数据报表{% endblock %}
+{% block content %}
+<h2>月度经营数据</h2>
+<table class="report">
+  <thead><tr><th>月份</th><th>收入（元）</th><th>订单数</th><th>退款数</th><th>异常标记</th></tr></thead>
+  <tbody>
+  {% for m in months %}
+    <tr><td>{{ m.month }}</td><td>{{ '{:,.2f}'.format(m.revenue) }}</td><td>{{ m.orders }}</td><td>{{ m.refunds }}</td>
+      <td>{{ '异常' if m.anomaly else '' }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<h2>区域收入</h2>
+<table class="report">
+  <thead><tr><th>区域</th><th>收入（元）</th><th>重点区域</th></tr></thead>
+  <tbody>
+  {% for r in regs %}
+    <tr><td>{{ r.name }}</td><td>{{ '{:,.2f}'.format(r.revenue) }}</td><td>{{ '是' if r.key_region else '否' }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -82,3 +82,9 @@ def test_reset_token(db) -> None:
     assert c.post("/__reset").status_code == 404
     assert c.post("/__reset", headers={"X-Reset-Token": TOKEN}).status_code == 200
     assert c.get("/__health").json() == {"ok": True}
+
+
+def test_report(client) -> None:
+    html = client.get("/report").text
+    assert html.count("<tr>") == 1 + 12 + 1 + 6
+    assert "<td>2025-08</td>" in html and "异常" in html and "<td>华东</td>" in html

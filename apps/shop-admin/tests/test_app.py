@@ -183,3 +183,18 @@ def test_settings(client: TestClient) -> None:
     }
     bad = client.post("/settings", data={"shop_name": "新店", "notify_email": "bad"})
     assert bad.status_code == 400 and "邮箱格式不正确" in bad.text
+
+
+def test_sales_and_shipping(client) -> None:
+    html = client.get("/sales").text
+    assert "data-series=" in html and '"day": "2026-03-11", "n": 1' in html and '"day": "2026-02-26"' in html
+    day = client.get("/sales/2026-03-10").text
+    assert "20260310-0002" in day and "共 1 单" in day
+    assert client.get("/sales/xx").status_code == 404
+
+    assert '<shop-select name="carrier" value="中通快递"' in client.get("/shipping").text
+    form = {"carrier": "顺丰速运", "free_threshold": "满 199 元", "auto_refund": "on"}
+    assert "物流设置已保存" in client.post("/shipping", data=form).text
+    html = client.get("/shipping").text
+    assert 'value="顺丰速运"' in html and '<shop-switch name="auto_offshelf" value="off"' in html
+    assert client.post("/shipping", data={**form, "carrier": "邮政"}).status_code == 400

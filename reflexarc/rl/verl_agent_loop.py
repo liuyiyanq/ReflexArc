@@ -56,6 +56,8 @@ class RLConfig:
     envd: str = "127.0.0.1:50051"
     models: str = "configs/models.yaml"
     reward_refs: str = "configs/reward_refs.json"
+    # 任务定义的根目录（下面是 <app>/tasks/*.yaml）；交接型任务集在 experiments/handoff-data/apps
+    tasks_dir: str = "apps"
     # 为空则不接 Verifier，Planner 看不到 p_done
     verifier_url: str = ""
     trajectories: str = "runs/rl-rollouts"
@@ -103,7 +105,7 @@ async def get_resources() -> Resources:
             latency, refs = load_refs(Path(cfg.reward_refs))
             _resources = Resources(
                 cfg=cfg,
-                tasks=load_tasks(),
+                tasks=load_tasks(Path(cfg.tasks_dir)),
                 client=EnvClient(cfg.envd, reset_timeout=cfg.reset_timeout_s),
                 gateway=gw,
                 executors={"jev": JevExecutor(gw), "vision": VisionExecutor(gw)},

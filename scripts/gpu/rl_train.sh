@@ -5,7 +5,8 @@
 #   MODEL=runs/sft-merged STEPS=5 EXP=smoke bash scripts/gpu/rl_train.sh
 #
 # 前置：envd 已起（configs/rl.yaml 的 envd 地址）、Verifier 服务已起（verifier_url，可留空）、
-#      runs/rl-data/{train,val}.parquet 已生成（scripts/rl_dataset.py）、rl 环境已装（UV_PROJECT_ENVIRONMENT）、
+#      runs/rl-data/{train,val}.parquet 已生成（scripts/rl_dataset.py；别的数据集用 TRAIN_FILE / VAL_FILE 指定）、
+#      rl 环境已装（UV_PROJECT_ENVIRONMENT）、
 #      仓库根目录有 .env；国内机器先 source /data/proxy.sh（TypeSafe 对中国大陆返回 451，见 docs/gpu-window.md）。
 #      envd 用 configs/envd.rl.yaml（实例数按训练集各应用的任务占比分）：同一任务的 G 条轨迹会挤在同一个池子里。
 set -euo pipefail
@@ -37,8 +38,8 @@ export VLLM_USE_FLASHINFER_SAMPLER=0
 uv run --frozen --extra rl python -m verl.trainer.main_ppo \
   algorithm.adv_estimator=grpo_drop_env \
   algorithm.use_kl_in_reward=false \
-  data.train_files=runs/rl-data/train.parquet \
-  data.val_files=runs/rl-data/val.parquet \
+  data.train_files="${TRAIN_FILE:-runs/rl-data/train.parquet}" \
+  data.val_files="${VAL_FILE:-runs/rl-data/val.parquet}" \
   data.train_batch_size="$TASKS_PER_STEP" \
   data.max_prompt_length=4096 \
   data.max_response_length="$RESPONSE_LEN" \

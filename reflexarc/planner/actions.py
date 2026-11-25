@@ -32,12 +32,16 @@ class ActionParseError(ValueError):
 
 
 _FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.S)
+_STRAY_FENCE = re.compile(r"^```(?:json)?|```$")
 
 
 def parse_action(text: str, executors: set[str], default_max_steps: int = 6) -> PlannerAction:
     raw = text.strip()
     if m := _FENCE.match(raw):
         raw = m.group(1)
+    else:
+        # teacher 偶尔只写半个围栏（结尾多一个 ```），去掉落单的围栏符号再解析
+        raw = _STRAY_FENCE.sub("", raw).strip()
     if not raw:
         raise ActionParseError("输出为空")
     try:

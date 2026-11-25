@@ -102,7 +102,9 @@
         ctx.fillStyle = i === iMax ? RED : GREEN; ctx.textAlign = 'center';
         ctx.fillText((i === iMax ? '最高 ' : '最低 ') + dayNum + '日 ' + money(d.revenue), x, i === iMax ? y - 12 : y + 20);
       }
-      c.hit({id: d.day, kind: 'point', x: x - 7, y: y - 7, w: 14, h: 14});
+      // 点这一天所在的整列（含点、标签、横轴刻度）都算选中这一天：30 个点挤在一起，只认点本身太难点中
+      const slot = width / (data.days.length - 1);
+      c.hit({id: d.day, kind: 'point', x: x - slot / 2, y: top - 30, w: slot, h: bottom - top + 60});
     });
     button(c, 'anomaly', canvas.width - 190, 12, 150, 30, data.anomaly ? '取消异常标记' : '标记为异常月份', data.anomaly ? GRAY : RED);
     document.getElementById('annotate-cancel').addEventListener('click', () => { document.getElementById('annotate-modal').hidden = true; });

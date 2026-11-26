@@ -86,6 +86,7 @@ func run(cfgPath string) error {
 	fixtures := map[string]*api.Fixture{}
 	pools := map[string]*pool.Pool{}
 	backends := map[string]*instance.Backend{}
+	procs := instance.NewProcess()
 	for _, pc := range cfg.Pools {
 		now, err := time.ParseInLocation("2006-01-02T15:04:05", pc.Now, time.Local)
 		if err != nil {
@@ -109,11 +110,12 @@ func run(cfgPath string) error {
 			Pool: pc.Name,
 			App: instance.AppSpec{
 				Image: pc.Image, Network: pc.Network, DatabaseURL: pc.DatabaseURL, RedisURL: pc.RedisURL, Port: pc.AppPort,
+				Cmd: pc.AppCmd, Dir: pc.AppDir,
 			},
 			Launch:      sandbox.DefaultLaunchConfig(chrome, cfg.WorkDir),
 			Now:         now,
 			RedisDBBase: pc.RedisDBBase,
-		}, resetter, instance.Docker{})
+		}, resetter, runnerFor(pc, procs))
 		if err != nil {
 			return err
 		}
@@ -174,3 +176,11 @@ func run(cfgPath string) error {
 }
 
 func bytesReader(b []byte) io.Reader { return bytes.NewReader(b) }
+
+// runnerFor 按池的配置选起 App 的方式：配了 app_cmd 就直接起进程，否则用 Docker.
+func runnerFor(pc PoolConfig, procs *instance.Process) instance.Runner {
+	if len(pc.AppCmd) > 0 {
+		return procs
+	}
+	return instance.Docker{}
+}

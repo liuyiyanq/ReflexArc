@@ -6,7 +6,7 @@
 #
 # 前置：envd 已起（configs/rl.yaml 的 envd 地址）、Verifier 服务已起（verifier_url，可留空）、
 #      runs/rl-data/{train,val}.parquet 已生成（scripts/rl_dataset.py；别的数据集用 TRAIN_FILE / VAL_FILE 指定）；
-#      每个 checkpoint 约 8.6GB，默认留 8 个，磁盘小时用 KEEP_CKPT 调小；
+#      每个 checkpoint 约 8.6GB，默认留 8 个，磁盘小时用 KEEP_CKPT 调小；内存小时用 AGENT_WORKERS 减少 rollout worker；
 #      rl 环境已装（UV_PROJECT_ENVIRONMENT）、
 #      仓库根目录有 .env；国内机器先 source /data/proxy.sh（TypeSafe 对中国大陆返回 451，见 docs/gpu-window.md）。
 #      envd 用 configs/envd.rl.yaml（实例数按训练集各应用的任务占比分）：同一任务的 G 条轨迹会挤在同一个池子里。
@@ -81,7 +81,7 @@ uv run --frozen --extra rl python -m verl.trainer.main_ppo \
   actor_rollout_ref.rollout.load_format=safetensors \
   actor_rollout_ref.rollout.layered_summon=true \
   actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=1 \
-  actor_rollout_ref.rollout.agent.num_workers=4 \
+  actor_rollout_ref.rollout.agent.num_workers="${AGENT_WORKERS:-4}" \
   actor_rollout_ref.rollout.agent.default_agent_loop=reflexarc_planner \
   actor_rollout_ref.rollout.agent.agent_loop_config_path=configs/rl_agent_loop.yaml \
   trainer.n_gpus_per_node=1 \

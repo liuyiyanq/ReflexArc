@@ -5,7 +5,8 @@
 #   MODEL=runs/sft-merged STEPS=5 EXP=smoke bash scripts/gpu/rl_train.sh
 #
 # 前置：envd 已起（configs/rl.yaml 的 envd 地址）、Verifier 服务已起（verifier_url，可留空）、
-#      runs/rl-data/{train,val}.parquet 已生成（scripts/rl_dataset.py；别的数据集用 TRAIN_FILE / VAL_FILE 指定）、
+#      runs/rl-data/{train,val}.parquet 已生成（scripts/rl_dataset.py；别的数据集用 TRAIN_FILE / VAL_FILE 指定）；
+#      每个 checkpoint 约 8.6GB，默认留 8 个，磁盘小时用 KEEP_CKPT 调小；
 #      rl 环境已装（UV_PROJECT_ENVIRONMENT）、
 #      仓库根目录有 .env；国内机器先 source /data/proxy.sh（TypeSafe 对中国大陆返回 451，见 docs/gpu-window.md）。
 #      envd 用 configs/envd.rl.yaml（实例数按训练集各应用的任务占比分）：同一任务的 G 条轨迹会挤在同一个池子里。
@@ -87,7 +88,7 @@ uv run --frozen --extra rl python -m verl.trainer.main_ppo \
   trainer.nnodes=1 \
   trainer.total_training_steps="$STEPS" \
   trainer.save_freq=10 \
-  trainer.max_actor_ckpt_to_keep=8 \
+  trainer.max_actor_ckpt_to_keep="${KEEP_CKPT:-8}" \
   trainer.test_freq=10 \
   trainer.logger='["console"]' \
   trainer.project_name=reflexarc \

@@ -7,6 +7,7 @@
 # 前置：envd 已起（configs/rl.yaml 的 envd 地址）、Verifier 服务已起（verifier_url，可留空）、
 #      runs/rl-data/{train,val}.parquet 已生成（scripts/rl_dataset.py；别的数据集用 TRAIN_FILE / VAL_FILE 指定）；
 #      每个 checkpoint 约 8.6GB，默认留 8 个，磁盘小时用 KEEP_CKPT 调小；内存小时用 AGENT_WORKERS 减少 rollout worker；
+#      显存大（如 96G）时 OFFLOAD=false 不把参数卸载到主机内存，ROLLOUT_GPU_UTIL 调 vLLM 的显存占比；
 #      rl 环境已装（UV_PROJECT_ENVIRONMENT）、
 #      仓库根目录有 .env；国内机器先 source /data/proxy.sh（TypeSafe 对中国大陆返回 451，见 docs/gpu-window.md）。
 #      envd 用 configs/envd.rl.yaml（实例数按训练集各应用的任务占比分）：同一任务的 G 条轨迹会挤在同一个池子里。
@@ -66,14 +67,14 @@ uv run --frozen --extra rl python -m verl.trainer.main_ppo \
   actor_rollout_ref.actor.strategy=fsdp2 \
   actor_rollout_ref.actor.fsdp_config.strategy=fsdp2 \
   actor_rollout_ref.ref.fsdp_config.strategy=fsdp2 \
-  actor_rollout_ref.actor.fsdp_config.offload_policy=true \
+  actor_rollout_ref.actor.fsdp_config.offload_policy="${OFFLOAD:-true}" \
   actor_rollout_ref.actor.kl_loss_coef=0.001 \
   actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=1 \
   actor_rollout_ref.rollout.name=vllm \
   actor_rollout_ref.rollout.mode=async \
   actor_rollout_ref.rollout.n="$GROUP" \
   actor_rollout_ref.rollout.tensor_model_parallel_size=1 \
-  actor_rollout_ref.rollout.gpu_memory_utilization=0.55 \
+  actor_rollout_ref.rollout.gpu_memory_utilization="${ROLLOUT_GPU_UTIL:-0.55}" \
   actor_rollout_ref.rollout.max_model_len="$MAX_LEN" \
   actor_rollout_ref.rollout.free_cache_engine=true \
   actor_rollout_ref.rollout.enforce_eager=true \

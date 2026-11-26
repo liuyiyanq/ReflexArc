@@ -21,7 +21,9 @@ type Config struct {
 	LeaseTTL    time.Duration `yaml:"lease_ttl"`
 	MaxLease    time.Duration `yaml:"max_lease"`
 	StepTimeout time.Duration `yaml:"step_timeout"`
-	Pools       []PoolConfig  `yaml:"pools"`
+	// MaxRedisDB 是实例可用的 Redis db 编号上限，要小于 Redis 的 databases；不填时用 instance.MaxRedisDB
+	MaxRedisDB int          `yaml:"max_redis_db"`
+	Pools      []PoolConfig `yaml:"pools"`
 }
 
 // PoolConfig 是一个 fixture 对应的池.
@@ -64,7 +66,10 @@ func loadConfig(path string) (*Config, error) {
 			cfg.Pools[i].AppPort = "8000"
 		}
 	}
-	if err := checkRedisDBs(cfg.Pools, instance.MaxRedisDB); err != nil {
+	if cfg.MaxRedisDB == 0 {
+		cfg.MaxRedisDB = instance.MaxRedisDB
+	}
+	if err := checkRedisDBs(cfg.Pools, cfg.MaxRedisDB); err != nil {
 		return nil, err
 	}
 	return &cfg, nil

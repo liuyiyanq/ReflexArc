@@ -115,6 +115,7 @@ func run(cfgPath string) error {
 			Launch:      sandbox.DefaultLaunchConfig(chrome, cfg.WorkDir),
 			Now:         now,
 			RedisDBBase: pc.RedisDBBase,
+			MaxRedisDB:  cfg.MaxRedisDB,
 		}, resetter, runnerFor(pc, procs))
 		if err != nil {
 			return err

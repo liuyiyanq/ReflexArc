@@ -16,7 +16,7 @@ import (
 	"github.com/liuyiyanq/ReflexArc/envd/internal/sandbox"
 )
 
-// MaxRedisDB 是可分配给实例的 Redis db 编号上限（dev 环境的 Redis 开了 64 个 db，留出 0 和高位给测试）.
+// MaxRedisDB 是可分配给实例的 Redis db 编号的默认上限（dev 环境的 Redis 开了 64 个 db，留出 0 和高位给测试）.
 const MaxRedisDB = 60
 
 // Env 是一个就绪的环境实例，存放在 pool.Slot.Data 里.
@@ -37,6 +37,8 @@ type Config struct {
 	Now time.Time
 	// RedisDBBase 是本池 Redis db 编号的起点，本池占用 RedisDBBase+1..RedisDBBase+MaxSize，不同池不能重叠
 	RedisDBBase int
+	// MaxRedisDB 是 Redis db 编号上限，0 表示用 MaxRedisDB 常量
+	MaxRedisDB int
 }
 
 // Backend 实现 pool.Backend.
@@ -62,8 +64,12 @@ func NewBackend(cfg Config, resetter *reset.Resetter, runner Runner) (*Backend, 
 // Create 建实例库、起 App（容器或进程）、重置状态、拉起浏览器并做就绪检查.
 func (b *Backend) Create(ctx context.Context, s *pool.Slot) error {
 	redisDB := b.cfg.RedisDBBase + s.Index
-	if redisDB > MaxRedisDB {
-		return errors.Errorf("redis db %d exceeds limit %d", redisDB, MaxRedisDB)
+	maxDB := b.cfg.MaxRedisDB
+	if maxDB == 0 {
+		maxDB = MaxRedisDB
+	}
+	if redisDB > maxDB {
+		return errors.Errorf("redis db %d exceeds limit %d", redisDB, maxDB)
 	}
 	token, err := randomToken()
 	if err != nil {

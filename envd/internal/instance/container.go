@@ -22,6 +22,10 @@ type AppSpec struct {
 	RedisURL string
 	// Port 是容器内监听的端口
 	Port string
+	// Cmd 非空时不用 Docker，直接起进程（见 Process）；{port} 替换成本机空闲端口
+	Cmd []string
+	// Dir 是进程的工作目录
+	Dir string
 }
 
 // Container 是一个运行中的 App 容器.

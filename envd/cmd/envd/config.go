@@ -36,9 +36,13 @@ type PoolConfig struct {
 	DatabaseURL string `yaml:"database_url"`
 	RedisURL    string `yaml:"redis_url"`
 	AppPort     string `yaml:"app_port"`
-	MinIdle     int    `yaml:"min_idle"`
-	MaxSize     int    `yaml:"max_size"`
-	RedisDBBase int    `yaml:"redis_db_base"`
+	// AppCmd 非空时这个池不用 Docker，直接在本机起 App 进程（{port} 由 envd 填空闲端口），AppDir 是工作目录；
+	// 这时 database_url / redis_url 里的主机要写本机可达的地址，image、network 不再使用
+	AppCmd      []string `yaml:"app_cmd"`
+	AppDir      string   `yaml:"app_dir"`
+	MinIdle     int      `yaml:"min_idle"`
+	MaxSize     int      `yaml:"max_size"`
+	RedisDBBase int      `yaml:"redis_db_base"`
 }
 
 func loadConfig(path string) (*Config, error) {

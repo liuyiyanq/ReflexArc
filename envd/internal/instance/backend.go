@@ -43,20 +43,23 @@ type Config struct {
 type Backend struct {
 	cfg      Config
 	resetter *reset.Resetter
-	docker   Docker
+	runner   Runner
 	// OnReset 在每次状态重置完成后回调，参数是耗时
 	OnReset func(d time.Duration)
 }
 
 // NewBackend 创建一个池的后端.
-func NewBackend(cfg Config, resetter *reset.Resetter, docker Docker) (*Backend, error) {
+func NewBackend(cfg Config, resetter *reset.Resetter, runner Runner) (*Backend, error) {
 	if resetter == nil {
 		return nil, errors.New("resetter is nil")
 	}
-	return &Backend{cfg: cfg, resetter: resetter, docker: docker}, nil
+	if runner == nil {
+		return nil, errors.New("runner is nil")
+	}
+	return &Backend{cfg: cfg, resetter: resetter, runner: runner}, nil
 }
 
-// Create 建实例库、起 App 容器、重置状态、拉起浏览器并做就绪检查.
+// Create 建实例库、起 App（容器或进程）、重置状态、拉起浏览器并做就绪检查.
 func (b *Backend) Create(ctx context.Context, s *pool.Slot) error {
 	redisDB := b.cfg.RedisDBBase + s.Index
 	if redisDB > MaxRedisDB {
@@ -75,7 +78,7 @@ func (b *Backend) Create(ctx context.Context, s *pool.Slot) error {
 	if err := b.resetter.Prepare(ctx, env.Inst); err != nil {
 		return err
 	}
-	c, err := b.docker.Start(ctx, b.containerName(s), b.cfg.App, map[string]string{
+	c, err := b.runner.Start(ctx, b.containerName(s), b.cfg.App, map[string]string{
 		"DATABASE_URL": fmt.Sprintf(b.cfg.App.DatabaseURL, env.Inst.Schema),
 		"REDIS_URL":    fmt.Sprintf(b.cfg.App.RedisURL, env.Inst.RedisDB),
 		"RESET_TOKEN":  token,
@@ -113,7 +116,7 @@ func (b *Backend) Destroy(ctx context.Context, s *pool.Slot) error {
 	if env.Browser != nil {
 		firstErr = env.Browser.Close()
 	}
-	if err := b.docker.Stop(ctx, b.containerName(s)); err != nil && firstErr == nil {
+	if err := b.runner.Stop(ctx, b.containerName(s)); err != nil && firstErr == nil {
 		firstErr = err
 	}
 	if err := b.resetter.Drop(ctx, env.Inst); err != nil && firstErr == nil {

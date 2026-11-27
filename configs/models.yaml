@@ -13,6 +13,12 @@ platforms:
     rate_per_s: 10
     burst: 20
     usage_cost: true
+  # 火山方舟：视觉执行器。不读实际扣费，按角色里的 price_in / price_out 记账
+  ark:
+    base_url: https://ark.cn-beijing.volces.com/api/v3
+    api_key_env: ARK_API_KEY
+    rate_per_s: 10
+    burst: 20
   # TypeSafe：Jev（System One），只按输入 token 计费
   typesafe:
     base_url: https://api.typesafe.ai
@@ -53,7 +59,17 @@ roles:
     extra_body: {reasoning: {effort: low}}
   # 视觉执行器。EXE-04 在 shop-admin 13 个多步任务上（全程视觉、全分辨率截图）对比：
   # seed-2.0-mini 8/13，UI-TARS-1.5-7B 4/13，Qwen3-VL-30B-A3B 4/13，qwen3.5-flash 3/13，默认用 seed-2.0-mini
+  # 走方舟的 260428 版（OpenRouter 上是 0224 版，方舟已不能开通旧版）。价格仍填 OpenRouter 的，
+  # 让成本奖励的参考值和以往报告里的成本可比；方舟实价约输入 0.2 元、输出 2 元每百万 token
   vision:
+    platform: ark
+    model: doubao-seed-2-0-mini-260428
+    price_in: 0.10
+    price_out: 0.40
+    extra_body: {thinking: {type: disabled}}
+    coord: norm1000
+  # 换到方舟之前的视觉执行器，复现旧结果用
+  vision_openrouter:
     platform: openrouter
     model: bytedance-seed/seed-2.0-mini
     price_in: 0.10

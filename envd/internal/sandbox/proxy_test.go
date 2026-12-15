@@ -34,10 +34,10 @@ func TestAllowlistProxy_ServeHTTP(t *testing.T) {
 		wantStatus int
 		wantBody   string
 	}{
-		{name: "放行 App 地址", url: app.URL + "/orders", wantStatus: 200, wantBody: "app:/orders"},
-		{name: "拦截其他地址", url: other.URL + "/", wantStatus: 403, wantBody: BlockedBody},
-		{name: "拦截内部接口", url: app.URL + "/__reset", wantStatus: 403, wantBody: BlockedBody},
-		{name: "拦截外网", url: "http://example.com/", wantStatus: 403, wantBody: BlockedBody},
+		{name: "allow app host", url: app.URL + "/orders", wantStatus: 200, wantBody: "app:/orders"},
+		{name: "block other host", url: other.URL + "/", wantStatus: 403, wantBody: BlockedBody},
+		{name: "block internal endpoint", url: app.URL + "/__reset", wantStatus: 403, wantBody: BlockedBody},
+		{name: "block external internet", url: "http://example.com/", wantStatus: 403, wantBody: BlockedBody},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -50,7 +50,7 @@ func TestAllowlistProxy_ServeHTTP(t *testing.T) {
 		})
 	}
 
-	t.Run("拒绝 CONNECT 隧道", func(t *testing.T) {
+	t.Run("reject CONNECT tunnel", func(t *testing.T) {
 		_, err := client.Get("https://example.com/")
 		assert.Error(t, err)
 	})

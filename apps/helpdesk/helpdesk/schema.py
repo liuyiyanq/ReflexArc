@@ -1,4 +1,4 @@
-"""数据库表结构。类型只用 MySQL 和 SQLite 都支持的，方便单测用 SQLite。"""
+"""Database schema using only types supported by both MySQL and SQLite so unit tests can run on SQLite."""
 
 from sqlalchemy import Column, DateTime, Integer, MetaData, String, Table, Text
 
@@ -13,9 +13,9 @@ tickets = Table(
     Column("category", String(16), nullable=False),
     # low / normal / high / urgent
     Column("priority", String(16), nullable=False),
-    # open：待处理，in_progress：处理中，resolved：已解决，closed：已关闭
+    # open / in_progress / resolved / closed
     Column("status", String(16), nullable=False),
-    # 空字符串表示未指派
+    # Empty string means unassigned
     Column("assignee", String(16), nullable=False),
     Column("description", Text, nullable=False),
     Column("resolution", Text, nullable=False),
@@ -30,7 +30,7 @@ comments = Table(
     Column("ticket_id", Integer, nullable=False),
     Column("author", String(16), nullable=False),
     Column("body", Text, nullable=False),
-    # 1：内部备注，提交人看不到
+    # 1: internal note, hidden from the requester
     Column("internal", Integer, nullable=False),
     Column("created_at", DateTime, nullable=False),
 )
@@ -39,13 +39,13 @@ approvals = Table(
     "approvals",
     metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
-    # leave：请假，expense：报销，purchase：采购
+    # leave / expense / purchase
     Column("kind", String(16), nullable=False),
     Column("applicant", String(16), nullable=False),
     Column("department", String(16), nullable=False),
-    # 报销、采购的金额（元）；请假为 0
+    # Amount in CNY for expense/purchase; 0 for leave
     Column("amount", Integer, nullable=False),
-    # 请假天数；报销、采购为 0
+    # Leave days; 0 for expense/purchase
     Column("days", Integer, nullable=False),
     Column("reason", String(128), nullable=False),
     # pending / approved / rejected
@@ -55,7 +55,7 @@ approvals = Table(
     Column("decided_at", DateTime, nullable=True),
 )
 
-# 以下几张表给跨页面任务用：Canvas 统计图、iframe 里的知识库、封闭 Shadow DOM 的值班设置
+# Tables below support cross-page tasks: Canvas chart, iframe knowledge base, and closed Shadow DOM on-call settings
 
 daily_stats = Table(
     "daily_stats",
@@ -78,7 +78,7 @@ kb_articles = Table(
     Column("updated_at", DateTime, nullable=False),
 )
 
-# 1-7 对应周一到周日
+# 1-7 correspond to Monday through Sunday
 duty = Table(
     "duty",
     metadata,

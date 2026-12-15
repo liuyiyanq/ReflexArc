@@ -25,18 +25,18 @@ def make_episode(writer: TrajectoryWriter, episode_id: str) -> Episode:
         success=False,
         verify_details=[{"index": 0, "type": "sql", "passed": False, "detail": "0 != 1"}],
         reward={"outcome": 0.0, "process": 0.25},
-        failure=Failure(category="exec", reason="执行器误报完成", turn_index=1),
+        failure=Failure(category="exec", reason="executor falsely claimed done", turn_index=1),
         turns=[
             PlannerTurn(
                 observation_ref=ref,
                 prompt_tokens=1200,
                 completion_tokens=40,
-                action={"type": "dispatch", "executor": "jev", "subgoal": "打开订单"},
+                action={"type": "dispatch", "executor": "jev", "subgoal": "Open order"},
                 exec_call=ExecutorCall(
                     executor="jev",
-                    subgoal="打开订单",
+                    subgoal="Open order",
                     status="claimed_done",
-                    message="已打开",
+                    message="Opened",
                     latency_s=3.2,
                     est_latency_s=4.0,
                     cost=Cost(api_usd=0.0002, input_tokens=750, output_tokens=14),
@@ -44,7 +44,7 @@ def make_episode(writer: TrajectoryWriter, episode_id: str) -> Episode:
                 ),
                 verifier=VerifierOutput(p_done=0.91, milestone_probs={"open_order": 0.95}),
             ),
-            PlannerTurn(observation_ref=ref, raw_action="不是 JSON 的输出"),
+            PlannerTurn(observation_ref=ref, raw_action="non-JSON output"),
         ],
     )
 

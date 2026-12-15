@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 起一个连到实例库 env_it 的 shop-admin 容器，带上环境变量运行给定命令（通常是 go test），结束后删除容器。
-# 需要先 make dev-up，并用 python -m shop_admin build-template 建好 tpl_shop_v1。
-# 额外的 docker build 参数（如代理）可通过 SHOP_BUILD_ARGS 传入。
+# Start a shop-admin container connected to the env_it schema, run the given command (typically go test) with env vars set, and remove the container on exit.
+# Requires `make dev-up` and building tpl_shop_v1 via `python -m shop_admin build-template` first.
+# Extra docker build arguments (such as proxies) can be passed via SHOP_BUILD_ARGS.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 

@@ -11,7 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// 判定类型.
+// Check types.
 const (
 	TypeSQL      = "sql"
 	TypeRedis    = "redis"
@@ -20,7 +20,7 @@ const (
 	TypeAnswer   = "answer"
 )
 
-// Task 是一个任务定义，对应 apps/<app>/tasks/*.yaml 里的一项.
+// Task defines a single benchmark task corresponding to an entry in apps/<app>/tasks/*.yaml.
 type Task struct {
 	ID          string      `yaml:"id"`
 	App         string      `yaml:"app"`
@@ -33,56 +33,56 @@ type Task struct {
 	Checks      []Check     `yaml:"checks"`
 }
 
-// Milestone 是中间里程碑，供 Verifier 训练标签和过程奖励使用.
+// Milestone represents an intermediate milestone for verifier training labels and process rewards.
 type Milestone struct {
 	ID    string `yaml:"id"`
 	Check Check  `yaml:"check"`
 }
 
-// Check 是一项判定；不同类型用到的字段不同.
+// Check defines a single verification rule; used fields depend on Type.
 type Check struct {
 	Type string `yaml:"type"`
-	// sql：查询语句，在实例库上只读执行
+	// sql: read-only SQL query executed against the instance schema.
 	Query string `yaml:"query,omitempty"`
-	// sql / redis / answer 的期望值；sql 可以是标量或二维数组
+	// Expected value for sql, redis, or answer checks; sql expects a scalar or 2D array.
 	Expect any `yaml:"expect,omitempty"`
-	// redis：键名，哈希类型再给 field
+	// redis: key name, plus optional field for hash keys.
 	Key   string `yaml:"key,omitempty"`
 	Field string `yaml:"field,omitempty"`
-	// url_match：对当前页面的 path?query 做正则匹配
+	// url_match: regex matched against the current page's path?query.
 	Pattern string `yaml:"pattern,omitempty"`
-	// dom：选择器，可选要求元素文字包含 Text；Absent 为真时要求元素不存在
+	// dom: CSS selector, optionally requiring element text to contain Text; Absent asserts no match.
 	Selector string `yaml:"selector,omitempty"`
 	Text     string `yaml:"text,omitempty"`
 	Absent   bool   `yaml:"absent,omitempty"`
-	// answer：比较方式 contains（默认）/ exact / number
+	// answer: comparison mode — contains (default), exact, or number.
 	Mode string `yaml:"mode,omitempty"`
 }
 
 var taskIDRe = regexp.MustCompile(`^[a-z0-9_]+(\.[a-z0-9_]+)+$`)
 
-// Validate 检查任务定义是否完整、各判定的字段是否齐全.
+// Validate checks that the task definition and all of its checks are complete and valid.
 func (t *Task) Validate() error {
 	if !taskIDRe.MatchString(t.ID) {
-		return errors.Errorf("task id %q 须形如 shop.refund.partial_017", t.ID)
+		return errors.Errorf("task id %q must match format like shop.refund.partial_017", t.ID)
 	}
 	if t.App == "" || t.Fixture == "" || strings.TrimSpace(t.Instruction) == "" {
-		return errors.Errorf("%s: app、fixture、instruction 都不能为空", t.ID)
+		return errors.Errorf("%s: app, fixture, and instruction must be non-empty", t.ID)
 	}
 	if t.MaxTurns <= 0 {
-		return errors.Errorf("%s: max_turns 须为正数", t.ID)
+		return errors.Errorf("%s: max_turns must be positive", t.ID)
 	}
 	if len(t.Checks) == 0 {
-		return errors.Errorf("%s: 至少要有一项 checks", t.ID)
+		return errors.Errorf("%s: at least one check is required", t.ID)
 	}
 	seen := map[string]bool{}
 	for i, m := range t.Milestones {
 		if m.ID == "" || seen[m.ID] {
-			return errors.Errorf("%s: milestones[%d] 的 id 为空或重复", t.ID, i)
+			return errors.Errorf("%s: milestones[%d] id is empty or duplicated", t.ID, i)
 		}
 		seen[m.ID] = true
 		if m.Check.Type == TypeAnswer {
-			return errors.Errorf("%s: 里程碑 %s 不能用 answer 判定", t.ID, m.ID)
+			return errors.Errorf("%s: milestone %s cannot use answer check", t.ID, m.ID)
 		}
 		if err := m.Check.validate(); err != nil {
 			return errors.Wrapf(err, "%s: milestone %s", t.ID, m.ID)
@@ -100,32 +100,32 @@ func (c *Check) validate() error {
 	switch c.Type {
 	case TypeSQL:
 		if !isReadOnlySQL(c.Query) {
-			return errors.New("sql 判定须是单条 SELECT 查询")
+			return errors.New("sql check must be a single SELECT query")
 		}
 		if c.Expect == nil {
-			return errors.New("sql 判定缺少 expect")
+			return errors.New("sql check missing expect")
 		}
 	case TypeRedis:
 		if c.Key == "" || c.Expect == nil {
-			return errors.New("redis 判定缺少 key 或 expect")
+			return errors.New("redis check missing key or expect")
 		}
 	case TypeURLMatch:
 		if _, err := regexp.Compile(c.Pattern); err != nil || c.Pattern == "" {
-			return errors.New("url_match 判定的 pattern 为空或不是合法正则")
+			return errors.New("url_match check pattern is empty or invalid regex")
 		}
 	case TypeDOM:
 		if c.Selector == "" {
-			return errors.New("dom 判定缺少 selector")
+			return errors.New("dom check missing selector")
 		}
 	case TypeAnswer:
 		if c.Expect == nil {
-			return errors.New("answer 判定缺少 expect")
+			return errors.New("answer check missing expect")
 		}
 		if c.Mode != "" && c.Mode != "contains" && c.Mode != "exact" && c.Mode != "number" {
-			return errors.Errorf("answer 判定的 mode %q 不合法", c.Mode)
+			return errors.Errorf("invalid answer check mode %q", c.Mode)
 		}
 	default:
-		return errors.Errorf("未知判定类型 %q", c.Type)
+		return errors.Errorf("unknown check type %q", c.Type)
 	}
 	return nil
 }
@@ -136,7 +136,7 @@ func isReadOnlySQL(q string) bool {
 	return (strings.HasPrefix(upper, "SELECT") || strings.HasPrefix(upper, "WITH")) && !strings.Contains(q, ";")
 }
 
-// LoadDir 读取目录下所有 *.yaml 任务文件；每个文件是一个任务列表.
+// LoadDir loads all *.yaml task files in dir; each file contains a list of tasks.
 func LoadDir(dir string) (map[string]*Task, error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
 	if err != nil {
@@ -160,7 +160,7 @@ func LoadDir(dir string) (map[string]*Task, error) {
 				return nil, errors.Wrapf(err, "%s", filepath.Base(f))
 			}
 			if _, dup := tasks[t.ID]; dup {
-				return nil, errors.Errorf("%s: task id %s 重复", filepath.Base(f), t.ID)
+				return nil, errors.Errorf("%s: duplicate task id %s", filepath.Base(f), t.ID)
 			}
 			tasks[t.ID] = t
 		}

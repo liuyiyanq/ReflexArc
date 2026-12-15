@@ -19,7 +19,7 @@ import (
 
 const template = "tpl_shop_v1"
 
-// fakeApp 模拟 App 的 /__reset 和 /__health，记录 reset 收到的参数.
+// fakeApp simulates an app's /__reset and /__health endpoints and records received reset parameters.
 type fakeApp struct {
 	mu      sync.Mutex
 	query   string
@@ -42,12 +42,12 @@ func (a *fakeApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// setup 需要 make dev-up 起来的 MySQL / Redis，以及 python -m shop_admin build-template 建好的模板.
+// setup requires MySQL and Redis started via `make dev-up` and the template built via `python -m shop_admin build-template`.
 func setup(t *testing.T) (*Resetter, *sql.DB, Instance, *fakeApp, *redis.Client) {
 	t.Helper()
 	dsn, addr := os.Getenv("ENVD_MYSQL_DSN"), os.Getenv("ENVD_REDIS_ADDR")
 	if dsn == "" || addr == "" {
-		t.Skip("需要 ENVD_MYSQL_DSN 和 ENVD_REDIS_ADDR")
+		t.Skip("ENVD_MYSQL_DSN and ENVD_REDIS_ADDR are required")
 	}
 	db, err := sql.Open("mysql", dsn)
 	require.NoError(t, err)
@@ -79,8 +79,8 @@ func TestResetter_Reset(t *testing.T) {
 		name  string
 		dirty func(t *testing.T)
 	}{
-		{name: "空库首次重置", dirty: func(t *testing.T) {}},
-		{name: "改过数据和 Redis 后重置", dirty: func(t *testing.T) {
+		{name: "initial reset on empty schema", dirty: func(t *testing.T) {}},
+		{name: "reset after mutating DB and Redis", dirty: func(t *testing.T) {
 			_, err := db.ExecContext(ctx, "UPDATE env_test_reset.orders SET status = 'cancelled'")
 			require.NoError(t, err)
 			_, err = db.ExecContext(ctx, "INSERT INTO env_test_reset.order_notes (order_no, content, created_at) VALUES ('x', 'y', NOW())")
@@ -125,9 +125,9 @@ func TestResetter_Ready(t *testing.T) {
 		cdp     string
 		wantErr bool
 	}{
-		{name: "全部正常", healthy: true},
-		{name: "App 不健康", healthy: false, wantErr: true},
-		{name: "CDP 不可连", healthy: true, cdp: "http://127.0.0.1:1", wantErr: true},
+		{name: "all healthy", healthy: true},
+		{name: "app unhealthy", healthy: false, wantErr: true},
+		{name: "CDP unreachable", healthy: true, cdp: "http://127.0.0.1:1", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -139,7 +139,7 @@ func TestResetter_Ready(t *testing.T) {
 	}
 }
 
-// TestResetter_ResetLatency 连续重置 N 次，输出 P50 / P99，作为重置耗时的基线.
+// TestResetter_ResetLatency runs N consecutive resets and logs P50/P99 latency as a baseline.
 func TestResetter_ResetLatency(t *testing.T) {
 	r, _, inst, _, _ := setup(t)
 	ctx := context.Background()

@@ -12,16 +12,21 @@ def sample(instruction: str, subgoal: str) -> VerifierSample:
     ("instruction", "subgoal", "text", "want"),
     [
         (
-            "把优先级改为低",
-            "把优先级改为低",
-            '{"instruction": "把优先级改为高", "subgoal": "把优先级改为高"}',
-            "把优先级改为高",
+            "Change priority to Low",
+            "Change priority to Low",
+            '{"instruction": "Change priority to High", "subgoal": "Change priority to High"}',
+            "Change priority to High",
         ),
-        ("处理工单", "打开工单 T-1", '好的：{"instruction": "处理工单", "subgoal": "打开工单 T-2"}', "打开工单 T-2"),
-        ("处理工单", "点击提交", "NONE", None),
-        ("处理工单", "点击提交", '{"instruction": "处理工单", "subgoal": "NONE"}', None),
-        ("处理工单", "打开工单 T-1", '{"instruction": "处理工单", "subgoal": "打开工单 T-1"}', None),
-        ("处理工单", "打开工单 T-1", '{"subgoal": "打开工单 T-2"', None),
+        (
+            "Handle ticket",
+            "Open ticket T-1",
+            'Sure: {"instruction": "Handle ticket", "subgoal": "Open ticket T-2"}',
+            "Open ticket T-2",
+        ),
+        ("Handle ticket", "Click Submit", "NONE", None),
+        ("Handle ticket", "Click Submit", '{"instruction": "Handle ticket", "subgoal": "NONE"}', None),
+        ("Handle ticket", "Open ticket T-1", '{"instruction": "Handle ticket", "subgoal": "Open ticket T-1"}', None),
+        ("Handle ticket", "Open ticket T-1", '{"subgoal": "Open ticket T-2"', None),
     ],
 )
 def test_parse_rewrite(instruction: str, subgoal: str, text: str, want: str | None) -> None:
@@ -36,5 +41,5 @@ def test_parse_rewrite(instruction: str, subgoal: str, text: str, want: str | No
 
 
 def test_parse_rewrite_keeps_whole_task_consistent() -> None:
-    cf = parse_rewrite('{"instruction": "随便", "subgoal": "改为高"}', sample("改为低", "改为低"))
-    assert cf.instruction == "改为高"
+    cf = parse_rewrite('{"instruction": "anything", "subgoal": "Set to High"}', sample("Set to Low", "Set to Low"))
+    assert cf.instruction == "Set to High"

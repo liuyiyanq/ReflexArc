@@ -1,4 +1,4 @@
-# 本地 CPU 冒烟：极小的随机初始化 Qwen3-VL，几条样本，走通训练、校准、评估、保存的完整流程（INF-05）
+# Local CPU smoke test: tiny randomly initialized Qwen3-VL with a few samples, verifying the full train, calibrate, evaluate, and save pipeline (INF-05)
 base_model: trl-internal-testing/tiny-Qwen3VLForConditionalGeneration
 samples: runs/ver02-tiny/samples.jsonl
 heldout: runs/ver02-heldout/samples.jsonl

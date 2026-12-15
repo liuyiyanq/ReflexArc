@@ -13,7 +13,7 @@ from tests.test_dom_executor import PAGE
 
 
 class ScriptedJev:
-    """按顺序返回预设的 Jev 选择；chat 返回预设文字。记录收到的请求。"""
+    """Returns scripted Jev choices in order and scripted text for chat; records received requests."""
 
     def __init__(self, decisions: list[dict[str, str]], texts: list[str]) -> None:
         self.decisions = list(decisions)
@@ -37,11 +37,13 @@ async def run_loop(gw, max_steps=8):
     async with async_playwright() as pw:
         try:
             browser = await pw.chromium.launch()
-        except Exception as e:  # noqa: BLE001 本机没装 Playwright 浏览器时跳过
-            pytest.skip(f"Playwright Chromium 不可用：{e}")
+        except Exception as e:  # noqa: BLE001 Skip if Playwright browser is not installed locally
+            pytest.skip(f"Playwright Chromium unavailable: {e}")
         page = await browser.new_page()
         await page.set_content(PAGE)
-        result = await JevExecutor(gw)._loop(page, ExecRequest("改邮箱、关短信、选上海并保存", max_steps, 60))
+        result = await JevExecutor(gw)._loop(
+            page, ExecRequest("Update email, disable SMS, select Shanghai, and save", max_steps, 60)
+        )
         state = await page.evaluate(
             "[document.getElementById('email').value, document.getElementById('sms').checked,"
             " document.getElementById('city').value, document.getElementById('msg').textContent]"
@@ -56,24 +58,24 @@ def test_loop_completes_subgoal() -> None:
             {"action": "type:0"},
             {"action": "uncheck:1"},
             {"action": "select:2"},
-            {"option": "上海"},
+            {"option": "Shanghai"},
             {"action": "click:3"},
             {"action": "done"},
         ],
-        texts=["“ops@example.com”", "已保存，邮箱改为 ops@example.com"],
+        texts=["“ops@example.com”", "Saved; email updated to ops@example.com"],
     )
     result, state = asyncio.run(run_loop(gw))
     assert result.status == "claimed_done"
-    assert result.message == "已保存，邮箱改为 ops@example.com"
-    assert state == ["ops@example.com", False, "上海", "已保存：ops@example.com"]
+    assert result.message == "Saved; email updated to ops@example.com"
+    assert state == ["ops@example.com", False, "Shanghai", "Saved: ops@example.com"]
     assert [s.action for s in result.steps] == ["type", "uncheck", "select", "click"]
     assert result.cost.api_usd == pytest.approx(6 * 0.000021 + 2 * 0.00001)
     first_state, first_q = gw.requests[0]
-    assert first_state["子目标"] == "改邮箱、关短信、选上海并保存"
+    assert first_state["subgoal"] == "Update email, disable SMS, select Shanghai, and save"
     assert set(first_q["action"].criteria) == {"type:0", "uncheck:1", "select:2", "click:3", "done"}
-    assert '"label": "通知邮箱"' in first_q["action"].criteria["type:0"]
-    assert set(gw.requests[3][1]["option"].criteria) == {"北京", "上海"}
-    assert "现在要在这个输入框里输入文字" in gw.prompts[0]
+    assert '"label": "Notification Email"' in first_q["action"].criteria["type:0"]
+    assert set(gw.requests[3][1]["option"].criteria) == {"Beijing", "Shanghai"}
+    assert "Now enter text into this input field" in gw.prompts[0]
 
 
 def test_step_limit() -> None:
@@ -84,17 +86,17 @@ def test_step_limit() -> None:
 
 
 def test_describe() -> None:
-    assert describe({"i": 3, "tag": "button", "text": "发货"}) == '{"tag": "button", "text": "发货"}'
+    assert describe({"i": 3, "tag": "button", "text": "Ship"}) == '{"tag": "button", "text": "Ship"}'
 
 
 def test_candidate_actions() -> None:
     controls = {
-        "0": {"tag": "input", "type": "text", "label": "备注"},
+        "0": {"tag": "input", "type": "text", "label": "Note"},
         "1": {"tag": "input", "type": "checkbox", "checked": True},
         "2": {"tag": "input", "type": "radio", "checked": False},
         "3": {"tag": "input", "type": "radio", "checked": True},
         "4": {"tag": "select", "options": ["a"]},
-        "5": {"tag": "button", "text": "保存"},
+        "5": {"tag": "button", "text": "Save"},
         "6": {"tag": "textarea"},
     }
     assert list(candidate_actions(controls)) == [
@@ -109,7 +111,7 @@ def test_candidate_actions() -> None:
 
 
 class NavigatingPage:
-    """前 fails 次 evaluate 抛出指定错误，模拟点击后页面还在跳转。"""
+    """Raises the given error for the first fails evaluate calls to simulate an in-flight navigation after a click."""
 
     def __init__(self, fails: int, msg: str) -> None:
         self.fails, self.msg, self.calls, self.waits = fails, msg, 0, 0

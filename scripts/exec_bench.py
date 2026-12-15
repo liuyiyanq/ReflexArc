@@ -1,11 +1,11 @@
-"""执行器评测：在 shop-admin 的 10 个单步子目标上运行执行器，用 envd 的 Verify 判定成功。
+"""Executor benchmark: run an executor on 10 single-step subgoals in shop-admin and judge success via envd Verify.
 
-一个“单步子目标”就是一次 dispatch 能完成的任务：子目标文字直接用任务指令。
-输出成功率、执行器自报完成率、单次子目标的花费和耗时、每次模型调用的平均输入 token。
+A "single-step subgoal" is a task solvable in one dispatch, using the task instruction directly as the subgoal text.
+Reports success rate, claimed-done rate, cost and latency per subgoal, and mean input tokens per model call.
 
-用法（envd 需已启动）：
+Usage (envd must be running):
   uv run python scripts/exec_bench.py --runs 3
-  uv run python scripts/exec_bench.py --executor dom --role dom --runs 3   # 已废弃的 dom 执行器，只做对照
+  uv run python scripts/exec_bench.py --executor dom --role dom --runs 3   # deprecated dom executor, baseline only
 """
 
 import argparse
@@ -67,8 +67,8 @@ async def run_one(client, gw, executor, task_id: str, subgoal: str, max_steps: i
 
 async def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--executor", default="jev", choices=["jev", "dom"], help="dom 已废弃，只做对照")
-    ap.add_argument("--role", default="dom", help="--executor dom 时用的模型角色")
+    ap.add_argument("--executor", default="jev", choices=["jev", "dom"], help="dom is deprecated, baseline only")
+    ap.add_argument("--role", default="dom", help="model role used when --executor dom")
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--max-steps", type=int, default=12)
     ap.add_argument("--concurrency", type=int, default=4)
@@ -92,7 +92,7 @@ async def main() -> None:
                 rows.append(row)
                 mark = "✓" if row["success"] else "✗"
                 print(
-                    f"{mark} {task_id} run{run} {row['status']} {row['steps']} 步 "
+                    f"{mark} {task_id} run{run} {row['status']} {row['steps']} steps "
                     f"{row['latency_s']:.1f}s ${row['cost_usd']:.5f} {row['message']}",
                     flush=True,
                 )
@@ -107,15 +107,15 @@ async def main() -> None:
         "jev-latest + " + gw.cfg.roles["jev_text"].model if args.executor == "jev" else gw.cfg.roles[args.role].model
     )
     print(
-        f"\n{args.executor} / {model}：成功 {ok}/{len(rows)}（{ok / len(rows):.0%}），"
-        f"自报完成 {claimed}/{len(rows)}，误报完成 {false_claims}"
+        f"\n{args.executor} / {model}: succeeded {ok}/{len(rows)} ({ok / len(rows):.0%}), "
+        f"claimed_done {claimed}/{len(rows)}, false claims {false_claims}"
     )
     print(
-        f"单次子目标：耗时中位数 {statistics.median(r['latency_s'] for r in rows):.1f}s，"
-        f"平均花费 ${statistics.mean(r['cost_usd'] for r in rows):.5f}，"
-        f"平均步数 {statistics.mean(r['steps'] for r in rows):.1f}，"
-        f"每次调用平均输入 {statistics.mean(r['input_tokens_per_call'] for r in rows):.0f} token；"
-        f"总耗时 {time.monotonic() - t0:.0f}s，总花费 ${gw.budget.spent:.4f}"
+        f"Per subgoal: median latency {statistics.median(r['latency_s'] for r in rows):.1f}s, "
+        f"mean cost ${statistics.mean(r['cost_usd'] for r in rows):.5f}, "
+        f"mean steps {statistics.mean(r['steps'] for r in rows):.1f}, "
+        f"mean input {statistics.mean(r['input_tokens_per_call'] for r in rows):.0f} tokens/call; "
+        f"total time {time.monotonic() - t0:.0f}s, total cost ${gw.budget.spent:.4f}"
     )
     by_task: dict[str, list[bool]] = {}
     for r in rows:

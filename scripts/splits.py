@@ -1,7 +1,7 @@
-"""任务集划分清单（apps/splits.yaml）的生成与校验。
+"""Generate and validate the task split manifest (apps/splits.yaml).
 
-uv run python scripts/splits.py build [--held-out portal]   重新生成清单
-uv run python scripts/splits.py check                       校验清单与任务集一致，各集合没有模板重叠
+uv run python scripts/splits.py build [--held-out portal]   Regenerate the manifest
+uv run python scripts/splits.py check                       Validate manifest matches tasks with no template overlap
 """
 
 import argparse
@@ -16,9 +16,9 @@ def summary(manifest: Manifest, tasks) -> str:
     split_of = manifest.task_splits(tasks)
     count = Counter((tasks[t].app, s) for t, s in split_of.items())
     apps = sorted({t.app for t in tasks.values()})
-    lines = ["| 应用 | " + " | ".join(SPLITS) + " | 合计 |", "|---" * (len(SPLITS) + 2) + "|"]
-    for app in apps + ["合计"]:
-        row = [sum(n for (a, s), n in count.items() if s == sp and app in (a, "合计")) for sp in SPLITS]
+    lines = ["| App | " + " | ".join(SPLITS) + " | Total |", "|---" * (len(SPLITS) + 2) + "|"]
+    for app in apps + ["Total"]:
+        row = [sum(n for (a, s), n in count.items() if s == sp and app in (a, "Total")) for sp in SPLITS]
         lines.append(f"| {app} | " + " | ".join(map(str, row)) + f" | {sum(row)} |")
     return "\n".join(lines)
 

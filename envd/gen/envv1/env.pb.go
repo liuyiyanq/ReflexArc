@@ -4,7 +4,7 @@
 // 	protoc        v7.35.1
 // source: reflexarc/env/v1/env.proto
 
-// envd 环境服务协议：Rollout Worker 通过它申请、观测、操作和判定沙箱实例。
+// envd environment service protocol: used by Rollout Workers to allocate, observe, control, and verify sandbox instances.
 
 package envv1
 
@@ -79,7 +79,7 @@ func (x *ResetRequest) GetSeed() int64 {
 type ResetResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	EnvId string                 `protobuf:"bytes,1,opt,name=env_id,json=envId,proto3" json:"env_id,omitempty"`
-	// DOM 类执行器直连沙箱 Chromium 用的 CDP WebSocket 地址
+	// CDP WebSocket URL for DOM-based executors to connect directly to sandboxed Chromium.
 	CdpUrl         string                 `protobuf:"bytes,2,opt,name=cdp_url,json=cdpUrl,proto3" json:"cdp_url,omitempty"`
 	LeaseExpiresAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=lease_expires_at,json=leaseExpiresAt,proto3" json:"lease_expires_at,omitempty"`
 	unknownFields  protoimpl.UnknownFields
@@ -185,13 +185,13 @@ type Observation struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Url   string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
 	Title string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
-	// PNG，已按观测规格缩放（宽 768）
+	// PNG image scaled to the observation spec (width 768).
 	Screenshot       []byte `protobuf:"bytes,3,opt,name=screenshot,proto3" json:"screenshot,omitempty"`
 	ScreenshotWidth  int32  `protobuf:"varint,4,opt,name=screenshot_width,json=screenshotWidth,proto3" json:"screenshot_width,omitempty"`
 	ScreenshotHeight int32  `protobuf:"varint,5,opt,name=screenshot_height,json=screenshotHeight,proto3" json:"screenshot_height,omitempty"`
-	// 截图坐标乘以该比例得到页面 CSS 像素坐标
+	// Multiply screenshot coordinates by this scale to obtain page CSS pixel coordinates.
 	ScreenshotScale float64 `protobuf:"fixed64,6,opt,name=screenshot_scale,json=screenshotScale,proto3" json:"screenshot_scale,omitempty"`
-	// 精简后的无障碍树大纲
+	// Compact accessibility tree outline.
 	AxTree        string             `protobuf:"bytes,7,opt,name=ax_tree,json=axTree,proto3" json:"ax_tree,omitempty"`
 	Features      *PageFeatures      `protobuf:"bytes,8,opt,name=features,proto3" json:"features,omitempty"`
 	Milestones    []*MilestoneResult `protobuf:"bytes,9,rep,name=milestones,proto3" json:"milestones,omitempty"`
@@ -464,7 +464,7 @@ func (x *StepRequest) GetAction() *Action {
 	return nil
 }
 
-// Action 的坐标都是页面 CSS 像素。
+// All Action coordinates are in page CSS pixels.
 type Action struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Kind:
@@ -663,7 +663,7 @@ func (x *Click) GetY() float64 {
 	return 0
 }
 
-// Type 向当前焦点元素输入文字。
+// Type enters text into the currently focused element.
 type Type struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
@@ -708,7 +708,7 @@ func (x *Type) GetText() string {
 	return ""
 }
 
-// Key 按下一个按键或组合键，如 "Enter"、"Control+A"。
+// Key presses a single key or key combination, such as "Enter" or "Control+A".
 type Key struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
@@ -948,7 +948,7 @@ func (*StepResponse) Descriptor() ([]byte, []int) {
 type VerifyRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	EnvId string                 `protobuf:"bytes,1,opt,name=env_id,json=envId,proto3" json:"env_id,omitempty"`
-	// 信息检索类任务由 Planner finish 时给出的答案，供 answer 判定比对
+	// Answer provided by the Planner on finish for information-retrieval tasks, compared by answer checks.
 	Answer        string `protobuf:"bytes,2,opt,name=answer,proto3" json:"answer,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1055,7 +1055,7 @@ type CheckResult struct {
 	Index  int32                  `protobuf:"varint,1,opt,name=index,proto3" json:"index,omitempty"`
 	Type   string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
 	Passed bool                   `protobuf:"varint,3,opt,name=passed,proto3" json:"passed,omitempty"`
-	// 未通过时的实际值或错误信息
+	// Actual value or error message when the check fails.
 	Detail        string `protobuf:"bytes,4,opt,name=detail,proto3" json:"detail,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

@@ -1,6 +1,6 @@
-# 模型调用配置：平台（接口地址、key 所在环境变量、限流）和角色（用哪个平台的哪个模型）。
-# key 只放在仓库根目录的 .env 里，这里只写环境变量名。
-# OpenRouter 按响应里的实际费用计费；price_in / price_out（美元 / 百万 token）只在平台不返回费用时使用。
+# Model invocation config: platforms (endpoint URL, API key env var, rate limits) and roles (which model on which platform).
+# API keys belong only in .env at the repo root; only env var names are listed here.
+# OpenRouter bills using the actual cost returned in responses; price_in / price_out (USD per million tokens) are only used when the platform does not report cost.
 daily_budget_usd: 20
 max_retries: 2
 breaker_threshold: 5
@@ -13,19 +13,19 @@ platforms:
     rate_per_s: 10
     burst: 20
     usage_cost: true
-  # 火山方舟：视觉执行器。不读实际扣费，按角色里的 price_in / price_out 记账
+  # Volcengine Ark: vision executor. Actual billing is not read; cost is tracked via role price_in / price_out
   ark:
     base_url: https://ark.cn-beijing.volces.com/api/v3
     api_key_env: ARK_API_KEY
     rate_per_s: 10
     burst: 20
-  # TypeSafe：Jev（System One），只按输入 token 计费
+  # TypeSafe: Jev (System One), billed on input tokens only
   typesafe:
     base_url: https://api.typesafe.ai
     api_key_env: TYPESAFE_API_KEY
     rate_per_s: 10
     burst: 20
-  # GPU 窗口：本机 vLLM 起的 OpenAI 兼容服务，评测自训 Planner 用。vllm serve 不加 --api-key 时不校验，环境变量填任意值即可
+  # GPU window: local OpenAI-compatible server via vLLM for evaluating the self-trained Planner. vllm serve skips auth when --api-key is omitted, so any placeholder value works in the env var
   local_vllm:
     base_url: http://127.0.0.1:8000/v1
     api_key_env: LOCAL_VLLM_API_KEY
@@ -33,7 +33,7 @@ platforms:
     burst: 50
 
 roles:
-  # 已废弃：dom 执行器（reflexarc/executors/dom.py）用的两个角色，只在 Jev 不可用时临时兜底
+  # Deprecated: two roles used by the dom executor (reflexarc/executors/dom.py), kept only as a temporary fallback when Jev is unavailable
   dom:
     platform: openrouter
     model: z-ai/glm-5.3-flash
@@ -46,7 +46,7 @@ roles:
     price_in: 0.065
     price_out: 0.26
     extra_body: {reasoning: {enabled: false}}
-  # jev 执行器：Jev 选操作和控件（每百万输入 token $0.042），需要输入文字或写结论时调用文本小模型
+  # jev executor: Jev selects actions and elements ($0.042 per million input tokens); calls the small text model when typing text or writing a summary
   jev:
     platform: typesafe
     model: jev-latest
@@ -57,10 +57,10 @@ roles:
     price_in: 0.0399
     price_out: 0.0784
     extra_body: {reasoning: {effort: low}}
-  # 视觉执行器。EXE-04 在 shop-admin 13 个多步任务上（全程视觉、全分辨率截图）对比：
-  # seed-2.0-mini 8/13，UI-TARS-1.5-7B 4/13，Qwen3-VL-30B-A3B 4/13，qwen3.5-flash 3/13，默认用 seed-2.0-mini
-  # 走方舟的 260428 版（OpenRouter 上是 0224 版，方舟已不能开通旧版）。价格仍填 OpenRouter 的，
-  # 让成本奖励的参考值和以往报告里的成本可比；方舟实价约输入 0.2 元、输出 2 元每百万 token
+  # Vision executor. EXE-04 comparison on 13 multi-step shop-admin tasks (vision-only, full-resolution screenshots):
+  # seed-2.0-mini 8/13, UI-TARS-1.5-7B 4/13, Qwen3-VL-30B-A3B 4/13, qwen3.5-flash 3/13; seed-2.0-mini is the default.
+  # Uses Ark's 260428 build (OpenRouter has 0224; Ark no longer enables the older build). Keeps OpenRouter's price_in/price_out
+  # so cost-reward references stay comparable with earlier reports; actual Ark pricing is roughly 0.2 CNY input / 2 CNY output per million tokens.
   vision:
     platform: ark
     model: doubao-seed-2-0-mini-260428
@@ -68,7 +68,7 @@ roles:
     price_out: 0.40
     extra_body: {thinking: {type: disabled}}
     coord: norm1000
-  # 换到方舟之前的视觉执行器，复现旧结果用
+  # Vision executor prior to switching to Ark, kept for reproducing earlier results
   vision_openrouter:
     platform: openrouter
     model: bytedance-seed/seed-2.0-mini
@@ -76,7 +76,7 @@ roles:
     price_out: 0.40
     extra_body: {reasoning: {enabled: false}}
     coord: norm1000
-  # 视觉执行器的对比候选
+  # Comparison candidates for the vision executor
   vision_uitars:
     platform: openrouter
     model: bytedance/ui-tars-1.5-7b
@@ -96,11 +96,11 @@ roles:
     price_out: 0.26
     extra_body: {reasoning: {enabled: false}}
     coord: norm1000
-  # teacher planner 和离线标注
+  # Teacher planner and offline labeling
   teacher:
     platform: openrouter
     model: qwen/qwen3-vl-235b-a22b-instruct
-  # 自训 Planner（SFT / GRPO 之后），vllm serve 时用 --served-model-name planner；成本按 GPU 时间另算
+  # Self-trained Planner (after SFT / GRPO); pass --served-model-name planner to vllm serve; cost is accounted separately by GPU time
   planner:
     platform: local_vllm
     model: planner

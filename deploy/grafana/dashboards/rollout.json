@@ -1,6 +1,6 @@
 {
   "uid": "reflexarc-rollout",
-  "title": "rollout 与执行器",
+  "title": "Rollout & Executors",
   "schemaVersion": 39,
   "version": 1,
   "refresh": "5s",
@@ -25,7 +25,7 @@
     {
       "id": 1,
       "type": "timeseries",
-      "title": "执行器成功率（自报完成 / 全部调用）",
+      "title": "Executor Success Rate (Claimed Done / Total Calls)",
       "gridPos": {
         "x": 0,
         "y": 0,
@@ -53,7 +53,7 @@
     {
       "id": 2,
       "type": "timeseries",
-      "title": "执行器调用（按状态）",
+      "title": "Executor Calls (by Status)",
       "gridPos": {
         "x": 12,
         "y": 0,
@@ -81,7 +81,7 @@
     {
       "id": 3,
       "type": "timeseries",
-      "title": "执行器单次子目标耗时",
+      "title": "Executor Latency per Subgoal",
       "gridPos": {
         "x": 0,
         "y": 8,
@@ -114,7 +114,7 @@
     {
       "id": 4,
       "type": "timeseries",
-      "title": "外部 API 限流排队时间",
+      "title": "External API Rate-Limit Queue Wait",
       "gridPos": {
         "x": 12,
         "y": 8,
@@ -140,14 +140,14 @@
         {
           "refId": "B",
           "expr": "sum by (platform) (rate(reflexarc_api_queue_wait_seconds_sum[5m])) / sum by (platform) (rate(reflexarc_api_queue_wait_seconds_count[5m]))",
-          "legendFormat": "{{platform}} 平均"
+          "legendFormat": "{{platform}} Avg"
         }
       ]
     },
     {
       "id": 5,
       "type": "timeseries",
-      "title": "外部 API 调用与花费",
+      "title": "External API Calls & Cost",
       "gridPos": {
         "x": 0,
         "y": 16,
@@ -175,7 +175,7 @@
     {
       "id": 6,
       "type": "timeseries",
-      "title": "累计 API 花费（美元）",
+      "title": "Cumulative API Cost (USD)",
       "gridPos": {
         "x": 12,
         "y": 16,
@@ -203,7 +203,7 @@
     {
       "id": 7,
       "type": "timeseries",
-      "title": "轨迹结果",
+      "title": "Episode Outcomes",
       "gridPos": {
         "x": 0,
         "y": 24,

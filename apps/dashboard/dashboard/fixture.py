@@ -1,4 +1,7 @@
-"""由 seed 确定性生成看板数据：12 个月的日收入、区域收入、告警规则和已有标注。"""
+"""Deterministically generate dashboard data from a seed.
+
+Produces 12 months of daily revenue, regional revenue, alert rules, and initial annotations.
+"""
 
 import calendar
 import hashlib
@@ -14,21 +17,21 @@ from dashboard.schema import alerts, annotations, daily, metadata, monthly, regi
 
 BASE_TIME = datetime(2026, 3, 31, 18, 0)
 MONTHS = [f"{y}-{m:02d}" for y, m in [(2025, m) for m in range(4, 13)] + [(2026, m) for m in range(1, 4)]]
-REGIONS = ["华东", "华南", "华北", "西南", "华中", "东北"]
+REGIONS = ["East", "South", "North", "Southwest", "Central", "Northeast"]
 ALERTS = [
-    ("退款率过高", "refund_rate", 5, 1),
-    ("订单量骤降", "orders_drop", 30, 0),
-    ("日收入下限", "daily_revenue_min", 5000, 1),
-    ("客单价异常", "aov_shift", 20, 1),
-    ("库存预警", "stock_low", 50, 0),
-    ("支付失败率", "payment_fail", 3, 1),
+    ("High Refund Rate", "refund_rate", 5, 1),
+    ("Sudden Order Drop", "orders_drop", 30, 0),
+    ("Daily Revenue Floor", "daily_revenue_min", 5000, 1),
+    ("AOV Anomaly", "aov_shift", 20, 1),
+    ("Low Stock Alert", "stock_low", 50, 0),
+    ("Payment Failure Rate", "payment_fail", 3, 1),
 ]
 
 
 def generate(seed: int) -> dict[str, list[dict[str, Any]]]:
     rng = random.Random(seed)
     data: dict[str, list[dict[str, Any]]] = {"monthly": [], "daily": [], "regions": [], "alerts": [], "annotations": []}
-    # 月度趋势：整体上升，叠加季节波动；保证每个月的总收入互不相同
+    # Monthly trend: upward overall with seasonal variation; ensure each month has distinct total revenue
     trend = {m: 1 + 0.04 * i + rng.uniform(-0.12, 0.12) for i, m in enumerate(MONTHS)}
     for m in MONTHS:
         y, mo = map(int, m.split("-"))
@@ -56,10 +59,14 @@ def generate(seed: int) -> dict[str, list[dict[str, Any]]]:
     s = sum(shares)
     for name, share in zip(REGIONS, shares, strict=True):
         rev = (total_rev * Decimal(share / s)).quantize(Decimal("0.01"))
-        data["regions"].append({"name": name, "revenue": rev, "key_region": 1 if name == "华东" else 0})
+        data["regions"].append({"name": name, "revenue": rev, "key_region": 1 if name == "East" else 0})
     for i, (name, metric, threshold, enabled) in enumerate(ALERTS, start=1):
         data["alerts"].append({"id": i, "name": name, "metric": metric, "threshold": threshold, "enabled": enabled})
-    notes = [(date(2025, 11, 11), "双十一大促"), (date(2025, 12, 12), "年终促销"), (date(2026, 1, 1), "元旦")]
+    notes = [
+        (date(2025, 11, 11), "Double 11 Sale"),
+        (date(2025, 12, 12), "Year-End Sale"),
+        (date(2026, 1, 1), "New Year"),
+    ]
     for day, content in notes:
         data["annotations"].append({"day": day, "content": content, "created_at": BASE_TIME - timedelta(days=60)})
     return data

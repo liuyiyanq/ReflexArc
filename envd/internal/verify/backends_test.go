@@ -21,11 +21,11 @@ import (
 	"github.com/liuyiyanq/ReflexArc/envd/internal/testutil"
 )
 
-// TestMySQL_Query 需要本地 MySQL 和模板 tpl_shop_v1，直接在模板上做只读查询.
+// TestMySQL_Query requires local MySQL and the tpl_shop_v1 template; runs read-only queries directly on the template.
 func TestMySQL_Query(t *testing.T) {
 	dsn := os.Getenv("ENVD_MYSQL_DSN")
 	if dsn == "" {
-		t.Skip("需要 ENVD_MYSQL_DSN")
+		t.Skip("ENVD_MYSQL_DSN is required")
 	}
 	db, err := sql.Open("mysql", dsn)
 	require.NoError(t, err)
@@ -39,9 +39,9 @@ func TestMySQL_Query(t *testing.T) {
 		want    [][]string
 		wantErr bool
 	}{
-		{name: "计数", query: "SELECT COUNT(*) FROM orders", want: [][]string{{"400"}}},
-		{name: "NULL 和 DECIMAL", query: "SELECT NULL, CAST(25 AS DECIMAL(10,2))", want: [][]string{{"NULL", "25.00"}}},
-		{name: "只读事务里写入失败", query: "DELETE FROM orders", wantErr: true},
+		{name: "count", query: "SELECT COUNT(*) FROM orders", want: [][]string{{"400"}}},
+		{name: "NULL and DECIMAL", query: "SELECT NULL, CAST(25 AS DECIMAL(10,2))", want: [][]string{{"NULL", "25.00"}}},
+		{name: "write fails in read-only tx", query: "DELETE FROM orders", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -57,11 +57,11 @@ func TestMySQL_Query(t *testing.T) {
 	assert.Equal(t, 400, n)
 }
 
-// TestRedis_Get 需要本地 Redis，用 db 61 做临时数据.
+// TestRedis_Get requires local Redis and uses DB 61 for temporary data.
 func TestRedis_Get(t *testing.T) {
 	addr := os.Getenv("ENVD_REDIS_ADDR")
 	if addr == "" {
-		t.Skip("需要 ENVD_REDIS_ADDR")
+		t.Skip("ENVD_REDIS_ADDR is required")
 	}
 	c := redis.NewClient(&redis.Options{Addr: addr, DB: 61})
 	t.Cleanup(func() { _ = c.FlushDB(context.Background()).Err(); _ = c.Close() })
@@ -73,10 +73,10 @@ func TestRedis_Get(t *testing.T) {
 		name, key, field, want string
 		wantOK                 bool
 	}{
-		{name: "哈希字段", key: "h", field: "f", want: "v", wantOK: true},
-		{name: "字符串键", key: "s", want: "1", wantOK: true},
-		{name: "字段不存在", key: "h", field: "x"},
-		{name: "键不存在", key: "nope"},
+		{name: "hash field", key: "h", field: "f", want: "v", wantOK: true},
+		{name: "string key", key: "s", want: "1", wantOK: true},
+		{name: "missing field", key: "h", field: "x"},
+		{name: "missing key", key: "nope"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -91,7 +91,7 @@ func TestRedis_Get(t *testing.T) {
 func TestChrome_Find(t *testing.T) {
 	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = io.WriteString(w, `<div class="toast">退款申请已提交</div><input id="q" value="蓝色">`)
+		_, _ = io.WriteString(w, `<div class="toast">Refund request submitted</div><input id="q" value="blue">`)
 	}))
 	t.Cleanup(site.Close)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -114,11 +114,11 @@ func TestChrome_Find(t *testing.T) {
 		name, selector, text string
 		want, wantErr        bool
 	}{
-		{name: "按文字找到", selector: ".toast", text: "已提交", want: true},
-		{name: "输入框按值找到", selector: "#q", text: "蓝色", want: true},
-		{name: "文字不符", selector: ".toast", text: "已拒绝"},
-		{name: "元素不存在", selector: ".error"},
-		{name: "选择器不合法", selector: "[[", wantErr: true},
+		{name: "match by text", selector: ".toast", text: "submitted", want: true},
+		{name: "match input by value", selector: "#q", text: "blue", want: true},
+		{name: "text mismatch", selector: ".toast", text: "rejected"},
+		{name: "element missing", selector: ".error"},
+		{name: "invalid selector", selector: "[[", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

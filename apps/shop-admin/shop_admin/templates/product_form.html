@@ -1,40 +1,40 @@
 {% extends "base.html" %}
-{% block title %}{{ '新建商品' if is_new else '编辑商品' }}{% endblock %}
+{% block title %}{{ 'New Product' if is_new else 'Edit Product' }}{% endblock %}
 {% block content %}
 <form class="form" method="post" action="{{ '/products' if is_new else '/products/' ~ product.sku }}">
   <label for="sku">SKU</label>
   <input id="sku" name="sku" value="{{ product.sku or '' }}" {{ '' if is_new else 'disabled' }}>
   {% if errors.sku %}<span class="error">{{ errors.sku }}</span>{% endif %}
 
-  <label for="name">商品名称</label>
+  <label for="name">Product Name</label>
   <input id="name" name="name" value="{{ product.name or '' }}">
   {% if errors.name %}<span class="error">{{ errors.name }}</span>{% endif %}
 
-  <label for="category">分类</label>
+  <label for="category">Category</label>
   <select id="category" name="category">
-    <option value="">请选择</option>
+    <option value="">Select category</option>
     {% for c in categories %}<option {{ 'selected' if product.category == c }}>{{ c }}</option>{% endfor %}
   </select>
   {% if errors.category %}<span class="error">{{ errors.category }}</span>{% endif %}
 
-  <label for="price">价格（元）</label>
+  <label for="price">Price (CNY)</label>
   <input id="price" name="price" value="{{ product.price if product.price is not none else '' }}">
   {% if errors.price %}<span class="error">{{ errors.price }}</span>{% endif %}
 
-  <label for="stock">库存</label>
+  <label for="stock">Stock</label>
   <input id="stock" name="stock" value="{{ product.stock if product.stock is not none else '' }}">
   {% if errors.stock %}<span class="error">{{ errors.stock }}</span>{% endif %}
 
   <fieldset>
-    <legend>状态</legend>
+    <legend>Status</legend>
     {% for k, v in PRODUCT_STATUS.items() %}
     <label class="inline"><input type="radio" name="status" value="{{ k }}" {{ 'checked' if (product.status or 'on') == k }}> {{ v }}</label>
     {% endfor %}
   </fieldset>
 
   <div class="form-actions">
-    <a class="btn" href="/products">返回</a>
-    <button class="btn btn-primary" type="submit">保存</button>
+    <a class="btn" href="/products">Back</a>
+    <button class="btn btn-primary" type="submit">Save</button>
   </div>
 </form>
 {% endblock %}

@@ -18,24 +18,24 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// RedisSeedTable 是模板 schema 里存放 Redis fixture 的表.
+// RedisSeedTable is the table inside the template schema storing Redis fixtures.
 const RedisSeedTable = "_redis_seed"
 
 var identRe = regexp.MustCompile(`^[a-z0-9_]+$`)
 
-// Instance 是一个环境实例的状态存储位置.
+// Instance identifies the state storage locations of a single environment instance.
 type Instance struct {
-	// Schema 是实例独占的 MySQL 库名，如 env_17
+	// Schema is the dedicated MySQL schema for this instance, e.g. env_17.
 	Schema string
-	// RedisDB 是实例独占的 Redis db 编号
+	// RedisDB is the dedicated Redis DB index for this instance.
 	RedisDB int
-	// AppURL 是 envd 访问 App 的地址，如 http://127.0.0.1:18001
+	// AppURL is the address envd uses to reach the app, e.g. http://127.0.0.1:18001.
 	AppURL string
-	// ResetToken 是调用 App /__reset 要带的 X-Reset-Token
+	// ResetToken is sent in X-Reset-Token when calling the app's /__reset endpoint.
 	ResetToken string
 }
 
-// Timings 记录一次重置各阶段的耗时.
+// Timings records the duration of each reset phase.
 type Timings struct {
 	MySQL time.Duration
 	Redis time.Duration
@@ -43,7 +43,7 @@ type Timings struct {
 	Total time.Duration
 }
 
-// Resetter 把实例状态恢复到模板 schema 对应的 fixture.
+// Resetter restores an instance's state from the fixture in a template schema.
 type Resetter struct {
 	db       *sql.DB
 	redis    *redis.Options
@@ -52,7 +52,7 @@ type Resetter struct {
 	http     *http.Client
 }
 
-// New 读取模板 schema 的表清单；db 连到 MySQL 服务（不限定库）.
+// New reads the table list of the template schema; db connects to the MySQL server without binding to a specific schema.
 func New(ctx context.Context, db *sql.DB, redisOpts *redis.Options, template string) (*Resetter, error) {
 	if db == nil || redisOpts == nil {
 		return nil, errors.New("db or redis options is nil")
@@ -89,12 +89,12 @@ func New(ctx context.Context, db *sql.DB, redisOpts *redis.Options, template str
 	}, nil
 }
 
-// Tables 返回模板 schema 的表名.
+// Tables returns the table names in the template schema.
 func (r *Resetter) Tables() []string {
 	return r.tables
 }
 
-// Prepare 建立实例 schema，并按模板建好表结构；实例创建时调用一次.
+// Prepare creates the instance schema and copies table structures from the template; called once on instance creation.
 func (r *Resetter) Prepare(ctx context.Context, inst Instance) error {
 	if !identRe.MatchString(inst.Schema) {
 		return errors.Errorf("invalid instance schema %q", inst.Schema)
@@ -111,7 +111,7 @@ func (r *Resetter) Prepare(ctx context.Context, inst Instance) error {
 	return nil
 }
 
-// Drop 删除实例 schema；实例被剔除时调用.
+// Drop removes the instance schema; called when an instance is destroyed.
 func (r *Resetter) Drop(ctx context.Context, inst Instance) error {
 	if !identRe.MatchString(inst.Schema) {
 		return errors.Errorf("invalid instance schema %q", inst.Schema)
@@ -120,12 +120,12 @@ func (r *Resetter) Drop(ctx context.Context, inst Instance) error {
 	return errors.Wrapf(err, "drop %s", inst.Schema)
 }
 
-// Reset 依次克隆数据库、回填 Redis、调用 App 的 /__reset.
+// Reset clones MySQL tables, backfills Redis, and invokes the app's /__reset endpoint in order.
 func (r *Resetter) Reset(ctx context.Context, inst Instance, seed int64, now time.Time) (Timings, error) {
 	var tm Timings
 	start := time.Now()
 	err := r.resetMySQL(ctx, inst)
-	// 拿到的是已经失效的连接时，换一个新连接重试一次；整表覆盖写，重试是安全的
+	// Retry once on a fresh connection if the pooled connection went stale; full-table overwrites are idempotent.
 	if isBadConn(err) {
 		err = r.resetMySQL(ctx, inst)
 	}
@@ -157,7 +157,7 @@ func (r *Resetter) resetMySQL(ctx context.Context, inst Instance) error {
 	if !identRe.MatchString(inst.Schema) {
 		return errors.Errorf("invalid instance schema %q", inst.Schema)
 	}
-	// SET FOREIGN_KEY_CHECKS 是会话级的，所有语句必须在同一个连接上执行
+	// SET FOREIGN_KEY_CHECKS is session-scoped, so all statements must run on the same connection.
 	conn, err := r.db.Conn(ctx)
 	if err != nil {
 		return errors.Wrap(err, "get mysql conn")
@@ -214,7 +214,7 @@ func (r *Resetter) resetRedis(ctx context.Context, inst Instance) error {
 	return nil
 }
 
-// ResetApp 只调用 App 的 /__reset 设定随机种子和冻结时间；租出实例时按任务的 seed 调用，开销只有一次 HTTP 请求.
+// ResetApp calls only the app's /__reset endpoint to set the random seed and frozen time; called on lease acquisition at the cost of a single HTTP request.
 func (r *Resetter) ResetApp(ctx context.Context, inst Instance, seed int64, now time.Time) error {
 	q := url.Values{"seed": {strconv.FormatInt(seed, 10)}, "now": {now.Format("2006-01-02T15:04:05")}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, inst.AppURL+"/__reset?"+q.Encode(), nil)
@@ -225,7 +225,7 @@ func (r *Resetter) ResetApp(ctx context.Context, inst Instance, seed int64, now 
 	return r.expectOK(req, "app reset")
 }
 
-// Ready 是重置后的就绪检查：App 健康、CDP 可连（cdpHTTP 为空时跳过）、金丝雀 SQL 的行数与模板一致.
+// Ready performs post-reset readiness checks: app health, CDP reachability (skipped if cdpHTTP is empty), and canary SQL row count matching the template.
 func (r *Resetter) Ready(ctx context.Context, inst Instance, cdpHTTP string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, inst.AppURL+"/__health", nil)
 	if err != nil {
@@ -258,7 +258,7 @@ func (r *Resetter) Ready(ctx context.Context, inst Instance, cdpHTTP string) err
 	return nil
 }
 
-// Checksums 返回库里每张表的 CHECKSUM TABLE 结果，用于核对实例数据与模板一致.
+// Checksums returns CHECKSUM TABLE results for every table in schema to verify parity with the template.
 func (r *Resetter) Checksums(ctx context.Context, schema string) (map[string]int64, error) {
 	if !identRe.MatchString(schema) {
 		return nil, errors.Errorf("invalid schema %q", schema)

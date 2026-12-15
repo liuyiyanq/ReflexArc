@@ -1,4 +1,4 @@
-// 页面内确认框（不用 window.confirm，原生对话框会卡住自动化执行器）、弹窗
+// In-page confirmation modal (avoids window.confirm, since native dialogs block automation runners) and modals
 (() => {
   const mask = document.getElementById("confirm-modal");
   const text = document.getElementById("confirm-text");
@@ -27,7 +27,7 @@
   });
   document.getElementById("confirm-cancel").addEventListener("click", closeConfirm);
 
-  // 带 data-open 的按钮打开对应弹窗，弹窗里带 data-close 的按钮关闭
+  // Buttons with data-open open the target modal; buttons with data-close inside a modal close it
   document.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => {
     const m = document.getElementById(b.dataset.open);
     m.hidden = false;

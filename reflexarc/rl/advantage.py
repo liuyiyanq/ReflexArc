@@ -1,8 +1,10 @@
-"""GRPO 组内优势（架构文档 8.2）：环境异常的轨迹不参与组内统计，剩下不足 G/2 条时整组丢弃。
+"""GRPO group-relative advantage (architecture doc section 8.2): environment-failure episodes are excluded
+from group statistics, and any group with fewer than G/2 valid episodes left is dropped entirely.
 
-verl 的优势估计器只拿得到奖励、response_mask 和分组 id，所以环境异常靠“response_mask 全 0”识别，
-这一约定由 reflexarc/rl/verl_policy.py 的 to_sample 保证。签名与 verl 的 compute_grpo_outcome_advantage 一致，
-在 reflexarc/rl/verl_agent_loop.py 里注册为 "grpo_drop_env"。
+verl's advantage estimator only receives rewards, response_mask, and group indices, so environment failures
+are identified by an all-zero response_mask (enforced by `to_sample` in reflexarc/rl/verl_policy.py).
+Matches verl's `compute_grpo_outcome_advantage` signature and is registered as "grpo_drop_env" in
+reflexarc/rl/verl_agent_loop.py.
 """
 
 from collections import defaultdict

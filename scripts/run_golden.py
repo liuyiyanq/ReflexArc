@@ -1,9 +1,9 @@
-"""通过 envd 跑所有任务的标准答案脚本：
+"""Run golden solution scripts for all tasks via envd:
 
-1. Reset 后什么都不做，Verify 必须失败；
-2. 用 Playwright 经 cdp_url 执行标准答案脚本，Verify 必须成功。
+1. Immediately after Reset with no actions taken, Verify must fail;
+2. After running the golden script via Playwright over cdp_url, Verify must pass.
 
-用法：先 make envd-run，再 make golden（或 uv run python scripts/run_golden.py [任务 id 前缀...]）。
+Usage: run `make envd-run` first, then `make golden` (or `uv run python scripts/run_golden.py [task_id_prefix...]`).
 """
 
 import importlib.util
@@ -22,7 +22,7 @@ ADDR = "127.0.0.1:50051"
 
 
 def load_golden() -> dict:
-    """合并所有应用（apps/*/tasks/golden.py）的标准答案脚本。"""
+    """Merge golden solution scripts from all apps (apps/*/tasks/golden.py)."""
     out: dict = {}
     for path in sorted(ROOT.glob("apps/*/tasks/golden.py")):
         app = path.parent.parent.name.replace("-", "_")
@@ -42,7 +42,7 @@ def run_task(stub, pw, task_id: str, fn) -> tuple[bool, str]:
     try:
         before = stub.Verify(pb.VerifyRequest(env_id=env.env_id), timeout=30)
         if before.success:
-            return False, "什么都不做时 Verify 就已成功"
+            return False, "Verify already succeeded before taking any action"
         browser = pw.chromium.connect_over_cdp(env.cdp_url)
         try:
             page = browser.contexts[0].pages[0]
@@ -53,8 +53,8 @@ def run_task(stub, pw, task_id: str, fn) -> tuple[bool, str]:
             browser.close()
         after = stub.Verify(pb.VerifyRequest(env_id=env.env_id, answer=answer), timeout=30)
         if not after.success:
-            return False, f"标准答案执行后 Verify 失败：{failed_checks(after)}"
-        return True, f"答案：{answer}" if answer else ""
+            return False, f"Verify failed after golden script: {failed_checks(after)}"
+        return True, f"answer: {answer}" if answer else ""
     finally:
         stub.Release(pb.ReleaseRequest(env_id=env.env_id), timeout=10)
 
@@ -71,11 +71,11 @@ def main() -> None:
             start = time.monotonic()
             try:
                 ok, info = run_task(stub, pw, task_id, golden[task_id])
-            except Exception as e:  # noqa: BLE001 单个任务出错不影响其他任务
+            except Exception as e:  # noqa: BLE001 isolate single-task errors from the rest
                 ok, info = False, f"{type(e).__name__}: {str(e).splitlines()[0]}"
             passed += ok
             print(f"{'✓' if ok else '✗'} {task_id} {time.monotonic() - start:.1f}s {info}", flush=True)
-    print(f"{passed}/{len(ids)} 通过，总耗时 {time.monotonic() - t0:.0f}s")
+    print(f"{passed}/{len(ids)} passed, total time {time.monotonic() - t0:.0f}s")
     sys.exit(0 if passed == len(ids) else 1)
 
 

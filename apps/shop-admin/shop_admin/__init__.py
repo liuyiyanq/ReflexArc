@@ -1,1 +1,1 @@
-"""shop-admin：ReflexArc 的电商后台测试应用。"""
+"""shop-admin: e-commerce admin test app for ReflexArc."""

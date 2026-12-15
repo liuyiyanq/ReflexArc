@@ -1,11 +1,11 @@
-"""Executor Gateway：所有外部模型调用和执行器运行都经过这里。
+"""Executor Gateway: all external model calls and executor runs go through here.
 
-- 限流：每个平台一个令牌桶，达到上限时排队等待，不直接报错
-- 瞬时错误重试：只重试网络错误、429 和 5xx，默认最多 2 次
-- 熔断：同一平台连续失败超过阈值后短路一段时间，返回 upstream_unavailable
-- 计费：OpenRouter 读响应里的实际费用；其他平台按 token 数乘配置里的价目表
-- 预算：每天的总花费有硬上限，超出后拒绝调用
-- 超时：执行器运行按 deadline_s 取消，取消会顺着 gRPC 传到 envd，中断正在执行的 Step
+- Rate limiting: one token bucket per platform; requests queue when exhausted instead of failing immediately
+- Transient error retries: retries only network errors, 429, and 5xx (default up to 2 retries)
+- Circuit breaker: short-circuits a platform after consecutive failures exceed threshold -> upstream_unavailable
+- Billing: reads actual cost from OpenRouter responses; other platforms bill by tokens * configured prices
+- Budget: hard daily spend cap; rejects new calls once exhausted
+- Timeout: cancels executor runs at deadline_s, propagating cancellation over gRPC to abort in-flight envd Steps
 """
 
 import asyncio
@@ -42,7 +42,7 @@ class BudgetExceededError(GatewayError):
 
 
 class TransientError(RuntimeError):
-    """可重试的上游错误：网络错误、429、5xx。"""
+    """Retryable upstream error: network errors, 429, 5xx."""
 
 
 @dataclass(frozen=True)
@@ -50,25 +50,25 @@ class Platform:
     name: str
     base_url: str
     api_key_env: str
-    # 请求速率上限（每秒）和突发容量
+    # Request rate limit (per second) and burst capacity
     rate_per_s: float = 5.0
     burst: int = 10
-    # 实际费用是否从响应的 usage.cost 读取（OpenRouter）
+    # Whether actual cost is read from usage.cost in the response (OpenRouter)
     usage_cost: bool = False
 
 
 @dataclass(frozen=True)
 class Role:
-    """一个调用角色（如 dom 执行器的 LLM）用哪个平台的哪个模型。"""
+    """Which platform and model a calling role (e.g., the dom executor LLM) uses."""
 
     name: str
     platform: str
     model: str
-    # 每百万 token 的美元单价，平台不返回实际费用时用来计费
+    # USD price per million tokens, used for billing when the platform does not return actual cost
     price_in: float = 0.0
     price_out: float = 0.0
     extra_body: dict[str, Any] = field(default_factory=dict)
-    # 视觉模型输出坐标的坐标系：uitars / norm1000 / pixel，非视觉角色留空
+    # Coordinate system for vision models: uitars / norm1000 / pixel; empty for non-vision roles
     coord: str = ""
 
 
@@ -104,16 +104,16 @@ class ChatResult:
     output_tokens: int
     cost_usd: float
     latency_s: float
-    # 平台返回的请求 id，用于和平台后台的账单对账
+    # Request ID returned by the platform, for reconciling against provider billing dashboards
     request_id: str = ""
 
     def cost(self) -> Cost:
         return Cost(api_usd=self.cost_usd, input_tokens=self.input_tokens, output_tokens=self.output_tokens)
 
 
-# 传输层：发出一次请求，返回 OpenAI 兼容的响应字典；可重试的错误抛 TransientError
+# Transport layer: send one request and return an OpenAI-compatible response dict; raise TransientError if retryable
 Transport = Callable[[Platform, dict[str, Any]], Awaitable[dict[str, Any]]]
-# System One 传输层：(平台, 模型, state, questions) -> SDK 的 SystemOneResponse
+# System One transport layer: (platform, model, state, questions) -> SDK SystemOneResponse
 SystemOneTransport = Callable[[Platform, str, Any, dict[str, Any]], Awaitable[Any]]
 
 
@@ -127,7 +127,7 @@ class TokenBucket:
         self.lock = asyncio.Lock()
 
     async def acquire(self) -> float:
-        """取一个令牌，必要时排队；返回排队等待的秒数。"""
+        """Acquire one token, queueing if needed; return seconds spent waiting."""
         waited = 0.0
         async with self.lock:
             while True:
@@ -153,7 +153,7 @@ class CircuitBreaker:
     def allow(self) -> bool:
         if self.opened_at is None:
             return True
-        # 冷却结束后放一个请求试探（半开）
+        # After cooldown expires, allow a probe request (half-open)
         return self.clock() - self.opened_at >= self.cooldown
 
     def record(self, ok: bool) -> None:
@@ -166,7 +166,7 @@ class CircuitBreaker:
 
 
 class Budget:
-    """按自然日累计花费，超过上限后拒绝新调用。"""
+    """Tracks cumulative spend per calendar day and rejects new calls once the cap is reached."""
 
     def __init__(self, daily_usd: float, today: Callable[[], dt.date] = dt.date.today) -> None:
         self.daily = daily_usd
@@ -223,7 +223,7 @@ class Gateway:
         return await self._guarded(role, send)
 
     async def system_one(self, role: str, state: Any, questions: dict[str, Any]) -> tuple[Any, ChatResult]:
-        """调用 TypeSafe 的 System One（Jev）；返回 SDK 的响应和统一的用量记录（只按输入 token 计费）。"""
+        """Call TypeSafe System One (Jev); returns the SDK response and usage record (billed by input tokens only)."""
         r = self.cfg.roles[role]
         platform = self.cfg.platforms[r.platform]
 
@@ -246,7 +246,7 @@ class Gateway:
     async def _guarded(
         self, role: str, send: Callable[[], Awaitable[Any]], cost_of: Callable[[Any], ChatResult] | None = None
     ) -> Any:
-        """统一的熔断、预算、限流、重试和计费；send 抛 TransientError 时重试。"""
+        """Unified circuit breaker, budget check, rate limit, retries, and billing; retries TransientError."""
         platform = self.cfg.platforms[self.cfg.roles[role].platform]
         breaker = self.breakers[platform.name]
         if not breaker.allow():
@@ -294,13 +294,13 @@ class Gateway:
         )
 
     async def run(self, executor: Executor, req: ExecRequest, env: EnvHandle) -> ExecResult:
-        """运行执行器：超时、上游不可用、超预算、环境失效都转成带 error_code 的结果，不向上抛。"""
+        """Run an executor: convert timeouts, upstream/budget errors, and env loss into error_code results."""
         start = time.monotonic()
         try:
             async with asyncio.timeout(req.deadline_s):
                 result = await executor.run(req, env)
         except TimeoutError:
-            result = ExecResult(status="timeout", message=f"超过 {req.deadline_s:g}s 未完成")
+            result = ExecResult(status="timeout", message=f"Did not complete within {req.deadline_s:g}s")
         except GatewayError as e:
             result = ExecResult(status="error", message=str(e), error_code=e.error_code)
         except LeaseLostError as e:
@@ -314,7 +314,7 @@ class Gateway:
 
 
 async def openai_transport(platform: Platform, payload: dict[str, Any]) -> dict[str, Any]:
-    """用 openai SDK 调 OpenAI 兼容接口；网络错误、429、5xx 转成 TransientError。"""
+    """Call OpenAI-compatible APIs via the openai SDK; translate network errors, 429, and 5xx into TransientError."""
     import openai
 
     client = _clients.get(platform.name)
@@ -322,7 +322,7 @@ async def openai_transport(platform: Platform, payload: dict[str, Any]) -> dict[
         key = os.environ.get(platform.api_key_env, "")
         if not key:
             raise GatewayError(f"environment variable {platform.api_key_env} is not set")
-        # SDK 自己的重试关掉，统一由 Gateway 重试和计数
+        # Disable SDK-level retries so Gateway handles all retries and accounting centrally
         client = openai.AsyncOpenAI(base_url=platform.base_url, api_key=key, max_retries=0, timeout=60)
         _clients[platform.name] = client
     body = dict(payload)
@@ -338,7 +338,7 @@ _clients: dict[str, Any] = {}
 
 
 async def typesafe_transport(platform: Platform, model: str, state: Any, questions: dict[str, Any]) -> Any:
-    """用官方 typesafe-sdk 调 System One；SDK 自己的重试关掉，统一由 Gateway 重试和计数。"""
+    """Call System One via the official typesafe-sdk; disable SDK retries so Gateway handles retries and accounting."""
     import typesafe_sdk as ts
 
     client = _clients.get(platform.name)

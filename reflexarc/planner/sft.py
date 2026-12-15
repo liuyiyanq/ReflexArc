@@ -1,8 +1,9 @@
-"""Planner 的 SFT 数据与训练（RL-02 的前置；INF-05 用极小配置在 CPU 上走通）。
+"""Planner SFT data preparation and training (RL-02 prerequisite; INF-05 validates end-to-end on CPU).
 
-数据：冷启动轨迹（teacher 规划和规则路由）里成功且效率排名前 50% 的（每个任务内按 RL-04 的耗时估计排序），
-每条组成一段多轮对话——system prompt（执行器 card）、每回合的输入文字和截图、动作 JSON。只在 assistant 回复上计算损失。
-用户消息里先文字后截图，与 Planner 上下文（reflexarc/planner/prompt.py）和 RL 阶段一致。
+Data: the top 50% most efficient successful cold-start trajectories (from teacher planning and rule routing),
+ranked per task by the RL-04 latency estimate. Each trajectory becomes a multi-turn conversation:
+system prompt (executor cards), per-turn prompt text and screenshot, and action JSON. Loss is on assistant replies only.
+User messages place text before screenshot, matching PlannerContext (reflexarc/planner/prompt.py) and the RL stage.
 
   uv run --extra train python -m reflexarc.planner.sft --config configs/sft.tiny.yaml
 """
@@ -31,7 +32,7 @@ LORA_TARGETS = r".*language_model.*\.(q_proj|k_proj|v_proj|o_proj)"
 
 
 def conversation(ep: Episode, cards: list[ExecutorCard]) -> dict | None:
-    """把一条成功轨迹转成多轮对话；有无法解析的回合、缺输入文字的轨迹不要。"""
+    """Convert a successful episode into a multi-turn conversation; skip unparseable turns or missing prompt text."""
     if not ep.success or any(t.action is None or not t.prompt_text for t in ep.turns):
         return None
     msgs = [{"role": "system", "content": SYSTEM_TEMPLATE.format(cards="\n".join(c.render() for c in cards))}]
@@ -47,7 +48,7 @@ def conversation(ep: Episode, cards: list[ExecutorCard]) -> dict | None:
 
 
 def select_efficient(episodes: list[Episode], latency: LatencyModel, fraction: float) -> list[Episode]:
-    """每个任务内按估计耗时从快到慢排序，保留成功轨迹里最快的 fraction（至少 1 条）。"""
+    """Sort successful episodes per task fastest-first by estimated latency and keep the top fraction (at least 1)."""
     by_task: dict[str, list[Episode]] = defaultdict(list)
     for e in episodes:
         if e.success:
@@ -60,10 +61,10 @@ def select_efficient(episodes: list[Episode], latency: LatencyModel, fraction: f
 
 
 def assistant_loss(model, inputs: dict, ids: list[int], mask: list[int]) -> torch.Tensor:
-    """只在 assistant 回复的位置算语言模型头和交叉熵。
+    """Compute LM head logits and cross-entropy only at assistant reply positions.
 
-    直接传 labels 会先算出全部位置的 logits（16k × 15 万词表，fp32 约 10GB），而需要损失的只有几百个 token。
-    位置 t 的输出预测第 t+1 个 token，所以取 mask[t+1] 为 1 的 t。
+    Passing labels directly computes logits for all positions (16k x 150k vocab, ~10GB in fp32),
+    whereas only a few hundred tokens need loss. Position t predicts token t+1, so select t where mask[t+1] is 1.
     """
     lm = model.get_base_model() if hasattr(model, "get_base_model") else model
     hidden = lm.model(**inputs, use_cache=False).last_hidden_state[0]
@@ -74,7 +75,7 @@ def assistant_loss(model, inputs: dict, ids: list[int], mask: list[int]) -> torc
 
 
 def assistant_mask(ids: list[int], start: list[int], end: int) -> list[int]:
-    """标出 assistant 回复的 token（不含 “<|im_start|>assistant\\n” 本身，含结尾的 <|im_end|>）。"""
+    """Mark assistant reply tokens (excluding "<|im_start|>assistant\\n" itself, including the trailing <|im_end|>)."""
     mask, i, inside = [0] * len(ids), 0, False
     while i < len(ids):
         if not inside and ids[i : i + len(start)] == start:
@@ -100,8 +101,9 @@ class SFTConfig:
     max_pixels: int = 768 * 480
     max_length: int = 16384
     max_episodes: int = 0
-    # 每个任务保留效率前多少比例的成功轨迹；耗时估计用 RL-04 的延迟画像，reward_refs 为空则不筛
-    # 16k 上下文的 4B 模型在 24GB 卡上不开就放不下激活
+    # Fraction of fastest successful episodes to keep per task; uses RL-04 latency profile,
+    # or skips filtering if reward_refs is empty
+    # A 4B model with 16k context won't fit activations on a 24GB GPU without gradient checkpointing
     gradient_checkpointing: bool = False
     top_fraction: float = 0.5
     reward_refs: str = "configs/reward_refs.json"
@@ -187,7 +189,7 @@ def main() -> None:
     report = train(cfg, [JEV, VISION])
     print(json.dumps(report, ensure_ascii=False, indent=2))
     if report["last_loss"] is None or not math.isfinite(report["last_loss"]):
-        raise SystemExit("没有有效的训练步")
+        raise SystemExit("No valid training steps")
 
 
 if __name__ == "__main__":

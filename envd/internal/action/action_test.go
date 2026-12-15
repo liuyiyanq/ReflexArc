@@ -18,17 +18,17 @@ import (
 	"github.com/liuyiyanq/ReflexArc/envd/internal/testutil"
 )
 
-const formPage = `<!doctype html><meta charset="utf-8"><title>表单</title>
+const formPage = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Form</title>
 <body style="margin:0">
 <form method="post" action="/submit">
   <input id="name" name="name" style="position:absolute;left:100px;top:100px;width:200px;height:30px">
-  <button id="go" style="position:absolute;left:100px;top:150px;width:100px;height:30px">提交</button>
+  <button id="go" style="position:absolute;left:100px;top:150px;width:100px;height:30px">Submit</button>
 </form>
 <button id="slow" style="position:absolute;left:300px;top:150px;width:100px;height:30px"
-  onclick="fetch('/slow').then(r => r.text()).then(t => { document.getElementById('out').textContent = t; })">加载</button>
+  onclick="fetch('/slow').then(r => r.text()).then(t => { document.getElementById('out').textContent = t; })">Load</button>
 <div id="out" style="position:absolute;left:100px;top:200px"></div>
 <div style="height:3000px"></div>
-</body>`
+</body></html>`
 
 func newSite(t *testing.T) *httptest.Server {
 	t.Helper()
@@ -40,12 +40,12 @@ func newSite(t *testing.T) *httptest.Server {
 	mux.HandleFunc("/form", func(w http.ResponseWriter, _ *http.Request) { html(w, formPage) })
 	mux.HandleFunc("/submit", func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
-		time.Sleep(400 * time.Millisecond) // 比静默窗口长，确认会等到导航完成
-		html(w, "<title>结果</title><p id=r>收到："+r.PostForm.Get("name")+"</p>")
+		time.Sleep(400 * time.Millisecond) // Longer than the quiet window to confirm settle waits for navigation.
+		html(w, "<title>Result</title><p id=r>Received: "+r.PostForm.Get("name")+"</p>")
 	})
 	mux.HandleFunc("/slow", func(w http.ResponseWriter, _ *http.Request) {
 		time.Sleep(600 * time.Millisecond)
-		_, _ = io.WriteString(w, "数据已加载")
+		_, _ = io.WriteString(w, "Data loaded")
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -95,38 +95,38 @@ func TestPage_Do(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name:    "goto 相对路径",
+			name:    "goto relative path",
 			actions: []*envv1.Action{goTo(site.URL + "/"), goTo("/form")},
-			check:   func(t *testing.T) { assert.Equal(t, "表单", eval(t, "document.title")) },
+			check:   func(t *testing.T) { assert.Equal(t, "Form", eval(t, "document.title")) },
 		},
 		{
-			name:    "点击输入框后输入中文，再点提交，等到导航完成",
-			actions: []*envv1.Action{goTo("/form"), click(150, 115), typ("蓝色马克杯"), click(150, 165)},
+			name:    "click input, type Unicode text, submit, and wait for navigation",
+			actions: []*envv1.Action{goTo("/form"), click(150, 115), typ("Café Mug"), click(150, 165)},
 			check: func(t *testing.T) {
-				assert.Equal(t, "收到：蓝色马克杯", eval(t, "document.getElementById('r').textContent"))
+				assert.Equal(t, "Received: Café Mug", eval(t, "document.getElementById('r').textContent"))
 			},
 		},
 		{
-			name:    "回车提交",
+			name:    "submit with Enter",
 			actions: []*envv1.Action{goTo("/form"), click(150, 115), typ("abc"), key("Enter")},
 			check: func(t *testing.T) {
-				assert.Equal(t, "收到：abc", eval(t, "document.getElementById('r').textContent"))
+				assert.Equal(t, "Received: abc", eval(t, "document.getElementById('r').textContent"))
 			},
 		},
 		{
-			name:    "全选后删除",
+			name:    "select all and delete",
 			actions: []*envv1.Action{goTo("/form"), click(150, 115), typ("abc"), key("Control+A"), key("Backspace")},
 			check:   func(t *testing.T) { assert.Equal(t, "", eval(t, "document.getElementById('name').value")) },
 		},
 		{
-			name:    "点击后等异步请求返回、DOM 更新",
+			name:    "click and wait for async fetch and DOM update",
 			actions: []*envv1.Action{goTo("/form"), click(350, 165)},
 			check: func(t *testing.T) {
-				assert.Equal(t, "数据已加载", eval(t, "document.getElementById('out').textContent"))
+				assert.Equal(t, "Data loaded", eval(t, "document.getElementById('out').textContent"))
 			},
 		},
 		{
-			name: "滚动",
+			name: "scroll",
 			actions: []*envv1.Action{
 				goTo("/form"),
 				{Kind: &envv1.Action_Scroll{Scroll: &envv1.Scroll{X: 640, Y: 400, DeltaY: 500}}},
@@ -138,12 +138,12 @@ func TestPage_Do(t *testing.T) {
 			actions: []*envv1.Action{{Kind: &envv1.Action_Wait{Wait: &envv1.Wait{Ms: 100}}}},
 		},
 		{
-			name:    "wait 超过上限",
+			name:    "wait exceeds limit",
 			actions: []*envv1.Action{{Kind: &envv1.Action_Wait{Wait: &envv1.Wait{Ms: 60000}}}},
 			wantErr: true,
 		},
-		{name: "未知按键", actions: []*envv1.Action{key("Hyper+Q")}, wantErr: true},
-		{name: "空动作", actions: []*envv1.Action{{}}, wantErr: true},
+		{name: "unknown key", actions: []*envv1.Action{key("Hyper+Q")}, wantErr: true},
+		{name: "empty action", actions: []*envv1.Action{{}}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

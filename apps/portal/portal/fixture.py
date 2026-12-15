@@ -1,4 +1,6 @@
-"""固定的门户数据：会议室预订、通讯录、公告、上周访问量和当前用户的设置。seed 只影响公告更新时间的分钟数。"""
+"""Deterministic portal fixture data: room bookings, directory, notices, last week's visits,
+and current user preferences. The seed only affects the minute offset of notice updated_at timestamps.
+"""
 
 import hashlib
 import random
@@ -11,82 +13,112 @@ from sqlalchemy.engine import Engine
 from portal.schema import bookings, metadata, notices, people, prefs, visits
 
 BASE_TIME = datetime(2026, 6, 8, 9, 0)
-CURRENT_USER = "林晓"
-ROOMS = ["A 会议室", "B 会议室", "C 会议室", "D 会议室"]
+CURRENT_USER = "Claire Lin"
+ROOMS = ["Room A", "Room B", "Room C", "Room D"]
 DAYS = ["2026-06-08", "2026-06-09", "2026-06-10", "2026-06-11", "2026-06-12"]
 FIRST_HOUR, LAST_HOUR = 9, 18
-DEPTS = ["研发部", "市场部", "财务部", "人事部", "行政部", "销售部"]
-CHANNELS = ["直接访问", "搜索引擎", "外部链接"]
+DEPTS = ["Engineering", "Marketing", "Finance", "HR", "Administration", "Sales"]
+CHANNELS = ["Direct", "Search Engine", "External Links"]
 
-# 会议室、日期、开始小时、时长、主题、预订人
+# room, day, start_hour, hours, title, owner
 BOOKINGS = [
-    ("A 会议室", "2026-06-08", 9, 1, "晨会", "张强"),
-    ("A 会议室", "2026-06-08", 14, 2, "季度复盘", "王芳"),
-    ("B 会议室", "2026-06-08", 10, 1, "面试", "刘婷"),
-    ("C 会议室", "2026-06-08", 15, 1, "客户沟通", CURRENT_USER),
-    ("D 会议室", "2026-06-08", 15, 1, "方案讨论", "陈刚"),
-    ("A 会议室", "2026-06-09", 10, 2, "产品评审", "陈刚"),
-    ("A 会议室", "2026-06-09", 15, 1, "预算讨论", "钱峰"),
-    ("B 会议室", "2026-06-09", 9, 1, "部门例会", CURRENT_USER),
-    ("B 会议室", "2026-06-09", 15, 1, "培训", "刘婷"),
-    ("C 会议室", "2026-06-09", 15, 2, "技术分享", "赵磊"),
-    ("D 会议室", "2026-06-09", 13, 1, "供应商来访", "孙丽"),
-    ("A 会议室", "2026-06-10", 9, 2, "需求评审", "陈刚"),
-    ("B 会议室", "2026-06-10", 10, 1, "访客接待", CURRENT_USER),
-    ("C 会议室", "2026-06-10", 14, 1, "招聘会议", "刘婷"),
-    ("D 会议室", "2026-06-10", 10, 1, "设计周会", "周敏"),
-    ("D 会议室", "2026-06-10", 16, 1, "周报整理", CURRENT_USER),
-    ("A 会议室", "2026-06-11", 10, 1, "需求评审", CURRENT_USER),
-    ("B 会议室", "2026-06-11", 14, 2, "合同评审", "钱峰"),
-    ("C 会议室", "2026-06-11", 9, 1, "晨会", "张强"),
-    ("D 会议室", "2026-06-11", 10, 2, "设计评审", "周敏"),
-    ("A 会议室", "2026-06-12", 14, 1, "周会", "张强"),
-    ("B 会议室", "2026-06-12", 14, 1, "面试", "刘婷"),
-    ("C 会议室", "2026-06-12", 10, 1, "客户沟通", CURRENT_USER),
-    ("D 会议室", "2026-06-12", 9, 1, "晨会", "张强"),
-    ("D 会议室", "2026-06-12", 14, 1, "供应商来访", "孙丽"),
+    ("Room A", "2026-06-08", 9, 1, "Morning Standup", "James Carter"),
+    ("Room A", "2026-06-08", 14, 2, "Quarterly Review", "Sarah Wang"),
+    ("Room B", "2026-06-08", 10, 1, "Interview", "Rachel Adams"),
+    ("Room C", "2026-06-08", 15, 1, "Client Call", CURRENT_USER),
+    ("Room D", "2026-06-08", 15, 1, "Proposal Review", "Daniel Chen"),
+    ("Room A", "2026-06-09", 10, 2, "Product Review", "Daniel Chen"),
+    ("Room A", "2026-06-09", 15, 1, "Budget Discussion", "Mark Turner"),
+    ("Room B", "2026-06-09", 9, 1, "Dept Sync", CURRENT_USER),
+    ("Room B", "2026-06-09", 15, 1, "Training", "Rachel Adams"),
+    ("Room C", "2026-06-09", 15, 2, "Tech Talk", "Lucas Zhao"),
+    ("Room D", "2026-06-09", 13, 1, "Vendor Visit", "Laura Reed"),
+    ("Room A", "2026-06-10", 9, 2, "Spec Review", "Daniel Chen"),
+    ("Room B", "2026-06-10", 10, 1, "Guest Reception", CURRENT_USER),
+    ("Room C", "2026-06-10", 14, 1, "Hiring Sync", "Rachel Adams"),
+    ("Room D", "2026-06-10", 10, 1, "Design Sync", "Hannah Brooks"),
+    ("Room D", "2026-06-10", 16, 1, "Weekly Report", CURRENT_USER),
+    ("Room A", "2026-06-11", 10, 1, "Spec Review", CURRENT_USER),
+    ("Room B", "2026-06-11", 14, 2, "Contract Review", "Mark Turner"),
+    ("Room C", "2026-06-11", 9, 1, "Morning Standup", "James Carter"),
+    ("Room D", "2026-06-11", 10, 2, "Design Review", "Hannah Brooks"),
+    ("Room A", "2026-06-12", 14, 1, "Weekly Sync", "James Carter"),
+    ("Room B", "2026-06-12", 14, 1, "Interview", "Rachel Adams"),
+    ("Room C", "2026-06-12", 10, 1, "Client Call", CURRENT_USER),
+    ("Room D", "2026-06-12", 9, 1, "Morning Standup", "James Carter"),
+    ("Room D", "2026-06-12", 14, 1, "Vendor Visit", "Laura Reed"),
 ]
 
-# 姓名、部门、职位、分机；研发部和市场部各有一位周敏
+# name, dept, title, ext; both Engineering and Marketing have a Hannah Brooks
 PEOPLE = [
-    ("陈刚", "研发部", "研发经理", "8101"),
-    ("赵磊", "研发部", "后端工程师", "8102"),
-    ("周敏", "研发部", "UI 设计师", "8103"),
-    ("吴昊", "研发部", "前端工程师", "8104"),
-    ("郑爽", "研发部", "测试工程师", "8105"),
-    ("冯宇", "研发部", "后端工程师", "8106"),
-    ("王芳", "市场部", "市场经理", "8201"),
-    ("周敏", "市场部", "市场专员", "8202"),
-    ("何静", "市场部", "品牌策划", "8203"),
-    ("钱峰", "财务部", "财务经理", "8301"),
-    ("蒋丽", "财务部", "会计", "8302"),
-    ("韩冰", "财务部", "出纳", "8303"),
-    ("刘婷", "人事部", "人事经理", "8401"),
-    ("许晴", "人事部", "招聘专员", "8402"),
-    ("孙丽", "行政部", "行政经理", "8501"),
-    ("林晓", "行政部", "行政专员", "8502"),
-    ("张强", "销售部", "销售经理", "8601"),
-    ("杨洋", "销售部", "销售代表", "8602"),
-    ("马超", "销售部", "销售代表", "8603"),
-    ("朱琳", "销售部", "客户经理", "8604"),
-    ("胡军", "研发部", "运维工程师", "8107"),
-    ("郭婷", "市场部", "新媒体运营", "8204"),
-    ("宋雨", "销售部", "销售代表", "8605"),
-    ("唐敏", "人事部", "培训专员", "8403"),
+    ("Daniel Chen", "Engineering", "Engineering Lead", "8101"),
+    ("Lucas Zhao", "Engineering", "Backend Engineer", "8102"),
+    ("Hannah Brooks", "Engineering", "UI Designer", "8103"),
+    ("Ethan Wu", "Engineering", "Frontend Dev", "8104"),
+    ("Chloe Patel", "Engineering", "QA Engineer", "8105"),
+    ("Noah Miller", "Engineering", "Backend Engineer", "8106"),
+    ("Sarah Wang", "Marketing", "Marketing Lead", "8201"),
+    ("Hannah Brooks", "Marketing", "Marketing Staff", "8202"),
+    ("Grace Kim", "Marketing", "Brand Planner", "8203"),
+    ("Mark Turner", "Finance", "Finance Manager", "8301"),
+    ("Olivia Grant", "Finance", "Accountant", "8302"),
+    ("Kevin Park", "Finance", "Cashier", "8303"),
+    ("Rachel Adams", "HR", "HR Manager", "8401"),
+    ("Megan Scott", "HR", "Recruiter", "8402"),
+    ("Laura Reed", "Administration", "Admin Manager", "8501"),
+    ("Claire Lin", "Administration", "Admin Officer", "8502"),
+    ("James Carter", "Sales", "Sales Manager", "8601"),
+    ("Ryan Foster", "Sales", "Sales Rep", "8602"),
+    ("Tyler Ross", "Sales", "Sales Rep", "8603"),
+    ("Sophia Hayes", "Sales", "Account Manager", "8604"),
+    ("Owen Clark", "Engineering", "DevOps Engineer", "8107"),
+    ("Nora Price", "Marketing", "Social Media", "8204"),
+    ("Liam Ward", "Sales", "Sales Rep", "8605"),
+    ("Zoe Morgan", "HR", "HR Trainer", "8403"),
 ]
 
-# 标题、正文、状态、是否置顶
+# title, body, status, pinned
 NOTICES = [
-    ("端午节放假安排", "6 月 19 日至 6 月 21 日放假，共 3 天，6 月 22 日正常上班。", "published", 0),
-    ("办公区消防演练通知", "6 月 10 日下午 3 点进行消防演练，请提前保存工作。", "published", 1),
-    ("新版报销流程上线", "6 月起报销统一走线上流程，纸质单据不再受理。", "published", 0),
-    ("食堂菜单调整", "下周起食堂午餐增加两种套餐。", "draft", 0),
-    ("停车场施工通知", "6 月 15 日起地下停车场 B2 层施工，为期两周。", "draft", 0),
-    ("年中团建报名", "报名截止 6 月 13 日，请到行政部登记。", "published", 0),
-    ("网络升级维护", "6 月 13 日晚 22 点至 24 点进行网络维护，期间无法访问内网。", "published", 1),
+    (
+        "Dragon Boat Holiday Schedule",
+        "The office is closed from June 19 to June 21 (3 days total) and reopens on June 22.",
+        "published",
+        0,
+    ),
+    (
+        "Office Fire Drill Notice",
+        "A fire drill will be held on June 10 at 3:00 PM. Please save your work in advance.",
+        "published",
+        1,
+    ),
+    (
+        "New Expense Process Launch",
+        "Starting in June, all expense claims must be submitted online; paper forms are no longer accepted.",
+        "published",
+        0,
+    ),
+    ("Cafeteria Menu Update", "Starting next week, the cafeteria will add two new lunch combos.", "draft", 0),
+    (
+        "Parking Garage Work Notice",
+        "Starting June 15, underground parking level B2 will be under construction for two weeks.",
+        "draft",
+        0,
+    ),
+    (
+        "Mid-Year Team Building Signup",
+        "Registration closes on June 13. Please sign up with Administration.",
+        "published",
+        0,
+    ),
+    (
+        "Network Upgrade Maintenance",
+        "Network maintenance will take place on June 13 from 22:00 to 24:00; the intranet will be unavailable.",
+        "published",
+        1,
+    ),
 ]
 
-# 上周每天各渠道的访问量：直接访问、搜索引擎、外部链接
+# Daily visits per channel last week: Direct, Search Engine, External Links
 VISITS = {
     "2026-06-01": (1200, 860, 340),
     "2026-06-02": (1350, 920, 310),
@@ -102,7 +134,7 @@ PREFS = {
     "sms_notify": "off",
     "app_notify": "on",
     "weekly_digest": "on",
-    "language": "简体中文",
+    "language": "Simplified Chinese",
     "mobile": "13900000000",
     "desk": "2F-015",
     "signature": "",

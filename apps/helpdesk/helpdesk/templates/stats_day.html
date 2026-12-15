@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}{{ day | cn_day }}新建工单{% endblock %}
+{% block title %}New Tickets ({{ day | fmt_day }}){% endblock %}
 {% block content %}
 <table class="narrow-table">
-  <thead><tr><th>分类</th><th>工单数</th></tr></thead>
+  <thead><tr><th>Category</th><th>Tickets</th></tr></thead>
   <tbody>{% for c, n in rows %}<tr><td>{{ c }}</td><td>{{ n }}</td></tr>{% endfor %}
-  <tr class="total"><td>合计</td><td>{{ total }}</td></tr></tbody>
+  <tr class="total"><td>Total</td><td>{{ total }}</td></tr></tbody>
 </table>
-<p><a href="/stats">返回工单统计</a></p>
+<p><a href="/stats">Back to Ticket Statistics</a></p>
 {% endblock %}

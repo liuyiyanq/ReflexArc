@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}告警规则{% endblock %}
+{% block title %}Alert Rules{% endblock %}
 {% block content %}
-<p class="hint">点击开关启用或停用规则，点击 − / + 调整阈值。</p>
-<canvas id="chart" width="1000" height="420" aria-label="告警规则面板"></canvas>
+<p class="hint">Click a switch to enable or disable a rule, and click − / + to adjust its threshold.</p>
+<canvas id="chart" width="1000" height="420" aria-label="Alert Rules Panel"></canvas>
 {% endblock %}
 {% block script %}<script>Charts.alertPanel(document.getElementById('chart'), {{ chart | safe }});</script>{% endblock %}

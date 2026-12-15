@@ -1,1 +1,1 @@
-"""benchmark 运行与报告。"""
+"""Benchmark execution and reporting."""

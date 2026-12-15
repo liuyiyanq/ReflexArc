@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}个人资料{% endblock %}
+{% block title %}Profile{% endblock %}
 {% block content %}
 <form class="form" method="post" action="/profile">
-  <dl class="info"><dt>姓名</dt><dd>{{ me.name }}</dd><dt>部门</dt><dd>{{ me.dept }}</dd><dt>分机</dt><dd>{{ me.ext }}</dd></dl>
-  <label for="mobile">手机号</label><input id="mobile" name="mobile" value="{{ p.mobile }}" maxlength="11">
-  <label for="desk">工位</label><input id="desk" name="desk" value="{{ p.desk }}" maxlength="16">
-  <label for="signature">个性签名</label><input id="signature" name="signature" value="{{ p.signature }}" maxlength="64">
-  <div class="form-actions"><button class="btn btn-primary" type="submit">保存资料</button></div>
+  <dl class="info"><dt>Name</dt><dd>{{ me.name }}</dd><dt>Department</dt><dd>{{ me.dept }}</dd><dt>Extension</dt><dd>{{ me.ext }}</dd></dl>
+  <label for="mobile">Mobile</label><input id="mobile" name="mobile" value="{{ p.mobile }}" maxlength="11">
+  <label for="desk">Desk</label><input id="desk" name="desk" value="{{ p.desk }}" maxlength="16">
+  <label for="signature">Signature</label><input id="signature" name="signature" value="{{ p.signature }}" maxlength="64">
+  <div class="form-actions"><button class="btn btn-primary" type="submit">Save Profile</button></div>
 </form>
 {% endblock %}

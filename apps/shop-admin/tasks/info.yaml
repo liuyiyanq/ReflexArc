@@ -1,8 +1,8 @@
-# 信息检索类任务：用 answer 判定 Planner finish 时给出的答案，同时确认没有改动数据。
+# Information retrieval tasks: verify the Planner's final answer while ensuring no data was modified.
 - id: shop.info.address_028
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 订单 20260306-0002 的收货地址在哪个城市？
+  instruction: Which city is the shipping address for order 20260306-0002 located in?
   start_url: /
   max_turns: 8
   tags: [info, search]
@@ -10,13 +10,13 @@
     - id: open_order
       check: {type: url_match, pattern: "^/orders/20260306-0002$"}
   checks:
-    - {type: answer, expect: 广州}
+    - {type: answer, expect: Guangzhou}
     - {type: sql, query: "SELECT status FROM orders WHERE order_no = '20260306-0002'", expect: shipped}
 
 - id: shop.info.pending_refunds_029
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 现在有多少笔退款在等待审核？
+  instruction: How many refunds are currently pending review?
   start_url: /
   max_turns: 6
   tags: [info]
@@ -27,7 +27,7 @@
 - id: shop.info.stock_030
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: “灰色马克杯”现在还有多少件库存？
+  instruction: 'How many units of "Gray Mug" are currently in stock?'
   start_url: /
   max_turns: 8
   tags: [info, search, distractor]

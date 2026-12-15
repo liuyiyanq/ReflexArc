@@ -7,19 +7,19 @@ from reflexarc.executors.base import ExecRequest
 from reflexarc.executors.dom import DomExecutor, parse_action, render
 from reflexarc.executors.gateway import ChatResult
 
-PAGE = """<!doctype html><meta charset="utf-8"><title>设置</title>
-<h1>店铺设置</h1>
-<label for="email">通知邮箱</label><input id="email" value="old@example.com">
-<label><input type="checkbox" id="sms" checked> 短信通知</label>
-<select id="city"><option>北京</option><option>上海</option></select>
+PAGE = """<!doctype html><html lang="en"><meta charset="utf-8"><title>Settings</title>
+<h1>Store Settings</h1>
+<label for="email">Notification Email</label><input id="email" value="old@example.com">
+<label><input type="checkbox" id="sms" checked> SMS Notifications</label>
+<select id="city"><option>Beijing</option><option>Shanghai</option></select>
 <button onclick="const v = document.getElementById('email').value;
-  document.getElementById('msg').textContent = '已保存：' + v">保存</button>
+  document.getElementById('msg').textContent = 'Saved: ' + v">Save</button>
 <div id="msg"></div>
 <input type="hidden" name="csrf" value="x">"""
 
 
 class ScriptedGateway:
-    """按顺序返回预设的模型输出，记录收到的提示词。"""
+    """Returns scripted model outputs in order and records received prompts."""
 
     def __init__(self, outputs: list[str]) -> None:
         self.outputs = list(outputs)
@@ -35,11 +35,13 @@ async def run_loop(outputs: list[str], max_steps: int = 8):
     async with async_playwright() as pw:
         try:
             browser = await pw.chromium.launch()
-        except Exception as e:  # noqa: BLE001 本机没装 Playwright 浏览器时跳过
-            pytest.skip(f"Playwright Chromium 不可用：{e}")
+        except Exception as e:  # noqa: BLE001 Skip if Playwright browser is not installed locally
+            pytest.skip(f"Playwright Chromium unavailable: {e}")
         page = await browser.new_page()
         await page.set_content(PAGE)
-        result = await DomExecutor(gw)._loop(page, ExecRequest("改邮箱、关短信、选上海并保存", max_steps, 60))
+        result = await DomExecutor(gw)._loop(
+            page, ExecRequest("Update email, disable SMS, select Shanghai, and save", max_steps, 60)
+        )
         state = await page.evaluate(
             "[document.getElementById('email').value, document.getElementById('sms').checked,"
             " document.getElementById('city').value, document.getElementById('msg').textContent]"
@@ -52,31 +54,31 @@ def test_loop_completes_subgoal() -> None:
     outputs = [
         '{"op":"type","index":0,"text":"ops@example.com"}',
         '{"op":"uncheck","index":1}',
-        '{"op":"select","index":2,"text":"上海"}',
-        '好的，下一步：{"op":"click","index":3}',
-        '{"op":"done","answer":"已保存"}',
+        '{"op":"select","index":2,"text":"Shanghai"}',
+        'Okay, next step: {"op":"click","index":3}',
+        '{"op":"done","answer":"Saved"}',
     ]
     result, state, gw = asyncio.run(run_loop(outputs))
     assert result.status == "claimed_done"
-    assert result.message == "已保存"
-    assert state == ["ops@example.com", False, "上海", "已保存：ops@example.com"]
+    assert result.message == "Saved"
+    assert state == ["ops@example.com", False, "Shanghai", "Saved: ops@example.com"]
     assert [s.action for s in result.steps] == ["type", "uncheck", "select", "click"]
     assert all(s.ok for s in result.steps)
     assert result.cost.input_tokens == 700 * 5
     assert result.cost.api_usd == pytest.approx(0.0005)
     first = gw.prompts[0]
-    assert '"label": "通知邮箱"' in first and '"options": ["北京", "上海"]' in first
-    assert "csrf" not in first, "隐藏输入框不进控件列表"
-    assert '1. {"op": "type", "index": 0, "text": "ops@example.com"} -> 成功' in gw.prompts[1]
+    assert '"label": "Notification Email"' in first and '"options": ["Beijing", "Shanghai"]' in first
+    assert "csrf" not in first, "hidden inputs are excluded from the control list"
+    assert '1. {"op": "type", "index": 0, "text": "ops@example.com"} -> ok' in gw.prompts[1]
 
 
 def test_loop_records_errors_and_step_limit() -> None:
-    outputs = ["我觉得应该先点保存", '{"op":"click","index":99}', '{"op":"click","index":3}']
+    outputs = ["I think I should click Save first", '{"op":"click","index":99}', '{"op":"click","index":3}']
     result, _, gw = asyncio.run(run_loop(outputs, max_steps=3))
     assert result.status == "step_limit"
     assert [s.ok for s in result.steps] == [False, False, True]
-    assert "输出无法解析" in gw.prompts[1]
-    assert "失败：" in gw.prompts[2]
+    assert "Unparseable output" in gw.prompts[1]
+    assert "Failed:" in gw.prompts[2]
 
 
 @pytest.mark.parametrize(
@@ -84,7 +86,7 @@ def test_loop_records_errors_and_step_limit() -> None:
     [
         ('{"op":"click","index":3}', {"op": "click", "index": 3}),
         ('```json\n{"op":"done","answer":"ok"}\n```', {"op": "done", "answer": "ok"}),
-        ("没有动作", None),
+        ("no action", None),
         ('{"index":3}', None),
         ("{bad json}", None),
     ],
@@ -95,11 +97,11 @@ def test_parse_action(text, want) -> None:
 
 def test_render() -> None:
     snap = {
-        "title": "订单",
+        "title": "Orders",
         "url": "/orders",
-        "text": "订单列表",
-        "elements": [{"i": 0, "tag": "button", "text": "查询"}],
+        "text": "Order list",
+        "elements": [{"i": 0, "tag": "button", "text": "Search"}],
     }
-    out = render("查询订单", [], snap)
-    assert out.startswith("子目标：查询订单")
-    assert "（无）" in out and '{"i": 0, "tag": "button", "text": "查询"}' in out
+    out = render("Search orders", [], snap)
+    assert out.startswith("Subgoal: Search orders")
+    assert "(none)" in out and '{"i": 0, "tag": "button", "text": "Search"}' in out

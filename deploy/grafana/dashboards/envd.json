@@ -1,6 +1,6 @@
 {
   "uid": "reflexarc-envd",
-  "title": "envd 环境池",
+  "title": "envd Environment Pool",
   "schemaVersion": 39,
   "version": 1,
   "refresh": "5s",
@@ -25,7 +25,7 @@
     {
       "id": 1,
       "type": "timeseries",
-      "title": "实例状态",
+      "title": "Instance Status",
       "gridPos": {
         "x": 0,
         "y": 0,
@@ -59,7 +59,7 @@
     {
       "id": 2,
       "type": "timeseries",
-      "title": "等待空闲实例耗时",
+      "title": "Wait Time for Idle Instance",
       "gridPos": {
         "x": 12,
         "y": 0,
@@ -98,7 +98,7 @@
     {
       "id": 3,
       "type": "timeseries",
-      "title": "实例重置耗时（含重建浏览器）",
+      "title": "Instance Reset Latency (incl. Browser Rebuild)",
       "gridPos": {
         "x": 0,
         "y": 8,
@@ -137,7 +137,7 @@
     {
       "id": 4,
       "type": "timeseries",
-      "title": "RPC 速率",
+      "title": "RPC Rate",
       "gridPos": {
         "x": 12,
         "y": 8,
@@ -171,7 +171,7 @@
     {
       "id": 5,
       "type": "timeseries",
-      "title": "剔除、过期与回收",
+      "title": "Evictions, Expirations & Reclaims",
       "gridPos": {
         "x": 0,
         "y": 16,
@@ -198,17 +198,17 @@
         {
           "refId": "A",
           "expr": "sum(increase(envd_pool_quarantined_total[5m]))",
-          "legendFormat": "剔除"
+          "legendFormat": "Evicted"
         },
         {
           "refId": "B",
           "expr": "sum(increase(envd_pool_leases_expired_total[5m]))",
-          "legendFormat": "租约过期"
+          "legendFormat": "Lease Expired"
         },
         {
           "refId": "C",
           "expr": "sum(increase(envd_pool_recycled_total[5m]))",
-          "legendFormat": "回收完成"
+          "legendFormat": "Reclaimed"
         }
       ]
     }

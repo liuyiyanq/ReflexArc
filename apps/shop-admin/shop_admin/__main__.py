@@ -1,4 +1,4 @@
-"""命令行：生成模板 schema、计算数据哈希。
+"""CLI: generate template schema and compute table data hashes.
 
 python -m shop_admin build-template --server mysql+pymysql://root:pw@127.0.0.1:3306 --name tpl_shop_v1
 python -m shop_admin hash --url mysql+pymysql://root:pw@127.0.0.1:3306/tpl_shop_v1
@@ -12,23 +12,23 @@ from sqlalchemy import create_engine, text
 
 from shop_admin.fixture import build_template, table_hashes
 
-# fixture 版本与它的 seed 一一对应；改了生成逻辑或表结构就升版本号
+# Each fixture version maps 1-to-1 to its seed; bump version whenever generation logic or schema changes.
 FIXTURES = {"tpl_shop_v1": 20260311}
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(prog="shop_admin")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    b = sub.add_parser("build-template", help="重建模板 schema 并写入 fixture")
-    b.add_argument("--server", required=True, help="不带库名的 MySQL 连接串")
+    b = sub.add_parser("build-template", help="Rebuild the template schema and populate fixture data")
+    b.add_argument("--server", required=True, help="MySQL connection URL without a database name")
     b.add_argument("--name", default="tpl_shop_v1", choices=sorted(FIXTURES))
-    h = sub.add_parser("hash", help="输出逐表数据哈希")
+    h = sub.add_parser("hash", help="Print per-table data hashes")
     h.add_argument("--url", required=True)
     args = ap.parse_args()
 
     if args.cmd == "build-template":
         if not re.fullmatch(r"tpl_[a-z0-9_]+", args.name):
-            raise SystemExit("模板名不合法")
+            raise SystemExit("Invalid template name")
         server = create_engine(args.server)
         with server.begin() as conn:
             conn.execute(text(f"CREATE DATABASE IF NOT EXISTS `{args.name}` CHARACTER SET utf8mb4"))

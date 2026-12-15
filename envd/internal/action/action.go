@@ -1,4 +1,4 @@
-// Package action 用 CDP 执行原子浏览器动作，并在动作后等待页面稳定.
+// Package action executes atomic browser actions over CDP and waits for the page to settle afterward.
 package action
 
 import (
@@ -18,18 +18,18 @@ import (
 	"github.com/liuyiyanq/ReflexArc/envd/gen/envv1"
 )
 
-// ErrInvalidAction 表示动作参数不合法，由调用方转成 InvalidArgument.
+// ErrInvalidAction indicates invalid action parameters and is mapped to InvalidArgument by callers.
 var ErrInvalidAction = errors.New("invalid action")
 
-// MaxWait 是 wait 动作允许的最长时间.
+// MaxWait is the maximum allowed duration for a wait action.
 const MaxWait = 10 * time.Second
 
-// Page 在一个已附着的页面上执行动作，并持续统计网络请求以判断页面是否稳定.
+// Page runs actions on an attached page and tracks network requests to detect when the page settles.
 type Page struct {
 	tab context.Context
-	// SettleTimeout 是动作后等待页面稳定的上限，超过后不报错，直接返回
+	// SettleTimeout is the upper bound for waiting after an action; exceeding it returns without error.
 	SettleTimeout time.Duration
-	// QuietWindow 是判定稳定所需的网络和 DOM 静默时长
+	// QuietWindow is the network and DOM quiet duration required to consider the page settled.
 	QuietWindow time.Duration
 
 	mu       sync.Mutex
@@ -37,7 +37,7 @@ type Page struct {
 	lastNet  time.Time
 }
 
-// NewPage 包装一个由 sandbox.AttachPage 得到的页面 context.
+// NewPage wraps a page context returned by sandbox.AttachPage.
 func NewPage(tab context.Context) (*Page, error) {
 	p := &Page{
 		tab:           tab,
@@ -68,7 +68,7 @@ func (p *Page) onEvent(ev any) {
 	p.lastNet = time.Now()
 }
 
-// Do 执行一个动作，然后等页面稳定.
+// Do executes a single action and waits for the page to settle.
 func (p *Page) Do(ctx context.Context, a *envv1.Action) error {
 	if a == nil {
 		return errors.Wrap(ErrInvalidAction, "action is nil")
@@ -104,7 +104,7 @@ func (p *Page) Do(ctx context.Context, a *envv1.Action) error {
 		var target string
 		target, err = p.resolveURL(tab, k.Goto.GetUrl())
 		if err == nil {
-			// 导航失败（如被代理拦截）不算动作错误，页面会显示错误页，交给观测
+			// Navigation failures (e.g. blocked by the proxy) are not action errors; the error page is left for observation.
 			_ = chromedp.Do(tab, chromedp.Navigate(target))
 		}
 	case *envv1.Action_Wait:
@@ -127,10 +127,10 @@ func (p *Page) Do(ctx context.Context, a *envv1.Action) error {
 	return p.settle(ctx, tab)
 }
 
-// settle 等到网络无在途请求、DOM 不再变化、文档加载完成，各自静默 QuietWindow；超过 SettleTimeout 就放弃等待.
+// settle waits until there are no in-flight network requests, DOM stops mutating, and document is loaded for QuietWindow; gives up after SettleTimeout.
 func (p *Page) settle(ctx context.Context, tab context.Context) error {
 	deadline := time.Now().Add(p.SettleTimeout)
-	// 给点击触发的导航一点时间发出请求
+	// Give click-triggered navigations a brief moment to initiate requests.
 	time.Sleep(50 * time.Millisecond)
 	for time.Now().Before(deadline) {
 		if p.networkQuiet() {
@@ -159,7 +159,7 @@ type domState struct {
 	QuietMs    float64 `json:"quietMs"`
 }
 
-// domStateJS 首次调用时在当前文档上挂一个 MutationObserver，之后返回距最近一次 DOM 变化的毫秒数.
+// domStateJS installs a MutationObserver on the current document on first call and returns milliseconds since the last DOM mutation.
 const domStateJS = `(() => {
   if (!window.__envdObs) {
     window.__envdLast = performance.now();
@@ -169,7 +169,7 @@ const domStateJS = `(() => {
   return {readyState: document.readyState, quietMs: performance.now() - window.__envdLast};
 })()`
 
-// resolveURL 把以 / 开头的路径解析到当前页面的源上.
+// resolveURL resolves paths starting with / against the current page's origin.
 func (p *Page) resolveURL(tab context.Context, raw string) (string, error) {
 	if raw == "" {
 		return "", errors.Wrap(ErrInvalidAction, "goto url is empty")
@@ -192,7 +192,7 @@ func (p *Page) resolveURL(tab context.Context, raw string) (string, error) {
 	return base.ResolveReference(u).String(), nil
 }
 
-// wheelParams 是 Input.dispatchMouseEvent 的滚轮参数；cdproto 的结构体会省略值为 0 的 delta，而 CDP 要求两个都传.
+// wheelParams holds mouseWheel parameters for Input.dispatchMouseEvent; cdproto omits zero deltas, whereas CDP requires both.
 type wheelParams struct {
 	Type   string  `json:"type"`
 	X      float64 `json:"x"`
@@ -203,10 +203,10 @@ type wheelParams struct {
 
 var dispatchWheel = cdp.Command[wheelParams, cdp.Empty]{Method: input.CommandDispatchMouseEvent}
 
-// 快捷键对应的编辑命令：macOS 上 Ctrl+A 不是全选，显式带上命令让各平台行为一致
+// Editing commands mapped to shortcuts: Ctrl+A does not select all on macOS, so attach explicit commands for consistent cross-platform behavior.
 var editCommands = map[string]string{"a": "selectAll", "c": "copy", "x": "cut", "v": "paste", "z": "undo", "y": "redo"}
 
-// editCommand 给 Ctrl / Meta 组合键的 keyDown 事件附上对应的编辑命令.
+// editCommand attaches the corresponding editing command to keyDown events for Ctrl/Meta combinations.
 func editCommand(keys string, mods []chromedp.Modifier) chromedp.KeyOption {
 	return func(p *input.DispatchKeyEventParams) {
 		cmd, ok := editCommands[keys]
@@ -234,7 +234,7 @@ var modifierKeys = map[string]chromedp.Modifier{
 	"alt": chromedp.ModifierAlt, "meta": chromedp.ModifierMeta, "cmd": chromedp.ModifierMeta,
 }
 
-// parseKey 解析 "Enter"、"Control+A" 这类按键描述.
+// parseKey parses key descriptors such as "Enter" or "Control+A".
 func parseKey(desc string) (string, []chromedp.Modifier, error) {
 	parts := strings.Split(desc, "+")
 	var mods []chromedp.Modifier
@@ -258,7 +258,7 @@ func parseKey(desc string) (string, []chromedp.Modifier, error) {
 	return "", nil, errors.Wrapf(ErrInvalidAction, "unknown key %q", desc)
 }
 
-// mergeCancel 让 tab 上的操作也受 ctx 的取消和超时约束.
+// mergeCancel propagates cancellation and deadlines from ctx onto tab operations.
 func mergeCancel(tab, ctx context.Context) (context.Context, context.CancelFunc) {
 	merged, cancel := context.WithCancel(tab)
 	stop := context.AfterFunc(ctx, cancel)

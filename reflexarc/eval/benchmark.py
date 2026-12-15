@@ -1,7 +1,7 @@
-"""benchmark：按“任务集 × 配置 × 重复次数”批量运行，汇总指标并生成 markdown 报告。
+"""Benchmarking: run batches over (task set x config x repeats), aggregate metrics, and render Markdown reports.
 
-指标口径见架构文档第 10 节：成功率（envd Verify，附 95% 置信区间）、墙钟耗时中位数 / P90、
-单任务成本、视觉调用占比、环境就绪耗时中位数 / P99。
+Metric definitions follow architecture doc section 10: success rate (envd Verify with 95% CI),
+wall-clock median / P90, cost per task, vision call share, and environment reset latency median / P99.
 """
 
 import math
@@ -43,7 +43,7 @@ class Summary:
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
-    """成功率的 Wilson 95% 置信区间；样本少时比正态近似可靠。"""
+    """Wilson 95% confidence interval for success rate; more reliable than normal approximation on small samples."""
     if n == 0:
         return 0.0, 0.0
     p = k / n
@@ -95,31 +95,31 @@ def summarize(config: str, episodes: list[Episode], tasks: dict[str, TaskSpec]) 
 
 def render_markdown(title: str, summaries: list[Summary], meta: dict[str, str]) -> str:
     lines = [f"# {title}", ""]
-    lines += [f"- {k}：{v}" for k, v in meta.items()]
+    lines += [f"- {k}: {v}" for k, v in meta.items()]
     lines += [
         "",
-        "## 总览",
+        "## Overview",
         "",
-        "| 配置 | 成功率 | 95% 置信区间 | 墙钟中位数 | 墙钟 P90 | 单任务成本 | 视觉调用占比 "
-        "| 就绪耗时 P50 / P99 | 环境异常 |",
+        "| Config | Success Rate | 95% CI | Wall-Clock Median | Wall-Clock P90 | Cost per Task | Vision Call Share "
+        "| Reset Latency P50 / P99 | Env Failures |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
     for s in summaries:
         reset = f"{s.reset_p50:.2f}s / {s.reset_p99:.2f}s" if s.reset_p50 is not None else "—"
         lines.append(
-            f"| {s.config} | {s.success}/{s.episodes}（{s.rate:.0%}） | {s.ci_low:.0%}–{s.ci_high:.0%} "
+            f"| {s.config} | {s.success}/{s.episodes} ({s.rate:.0%}) | {s.ci_low:.0%}–{s.ci_high:.0%} "
             f"| {s.wall_p50:.1f}s | {s.wall_p90:.1f}s | ${s.cost_mean_usd:.4f} "
-            f"| {s.vision_calls}/{s.exec_calls}（{s.vision_share:.0%}） | {reset} | {s.env_failures} |"
+            f"| {s.vision_calls}/{s.exec_calls} ({s.vision_share:.0%}) | {reset} | {s.env_failures} |"
         )
     tags = sorted({t for s in summaries for t in s.by_tag})
     if tags:
-        lines += ["", "## 按任务标签", "", "| 标签 | " + " | ".join(s.config for s in summaries) + " |"]
+        lines += ["", "## By Task Tag", "", "| Tag | " + " | ".join(s.config for s in summaries) + " |"]
         lines.append("|---|" + "---|" * len(summaries))
         for t in tags:
             cells = [f"{s.by_tag[t][0]}/{s.by_tag[t][1]}" if t in s.by_tag else "—" for s in summaries]
             lines.append(f"| {t} | " + " | ".join(cells) + " |")
     task_ids = sorted({t for s in summaries for t in s.by_task})
-    lines += ["", "## 按任务", "", "| 任务 | " + " | ".join(s.config for s in summaries) + " |"]
+    lines += ["", "## By Task", "", "| Task | " + " | ".join(s.config for s in summaries) + " |"]
     lines.append("|---|" + "---|" * len(summaries))
     for t in task_ids:
         cells = [f"{s.by_task[t][0]}/{s.by_task[t][1]}" if t in s.by_task else "—" for s in summaries]

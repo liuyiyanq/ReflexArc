@@ -1,4 +1,4 @@
-// 页面内确认框（不用 window.confirm，原生对话框会卡住自动化执行器）、弹窗、批量勾选和处理人自动补全
+// In-page confirmation modal (avoids window.confirm, which blocks automated runners), dialogs, bulk selection, and assignee autocomplete
 (() => {
   const mask = document.getElementById("confirm-modal");
   const text = document.getElementById("confirm-text");
@@ -27,7 +27,7 @@
   });
   document.getElementById("confirm-cancel").addEventListener("click", closeConfirm);
 
-  // 带 data-open 的按钮打开对应弹窗，弹窗里带 data-close 的按钮关闭
+  // Buttons with data-open open the target modal; buttons with data-close inside a modal close it
   document.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => {
     const m = document.getElementById(b.dataset.open);
     m.hidden = false;
@@ -43,7 +43,7 @@
     pending = null;
   });
 
-  // 批量勾选
+  // Bulk selection
   const all = document.getElementById("check-all");
   const boxes = () => document.querySelectorAll('input[name="ids"]');
   const count = () => {
@@ -54,7 +54,7 @@
   if (all) all.addEventListener("change", () => { boxes().forEach((b) => { b.checked = all.checked; }); count(); });
   boxes().forEach((b) => b.addEventListener("change", count));
 
-  // 处理人自动补全：输入后才出现候选，必须从候选里点选
+  // Assignee autocomplete: suggestions appear while typing and must be picked from the list
   document.querySelectorAll(".combo").forEach((combo) => {
     const agents = JSON.parse(combo.dataset.agents);
     const input = combo.querySelector("input:not([type=hidden])");
@@ -64,7 +64,7 @@
     input.addEventListener("input", () => {
       value.value = "";
       const q = input.value.trim();
-      const hits = q ? agents.filter((a) => a.includes(q)) : [];
+      const hits = q ? agents.filter((a) => a.toLowerCase().includes(q.toLowerCase())) : [];
       list.innerHTML = "";
       hits.forEach((a) => {
         const o = document.createElement("div");
@@ -74,7 +74,7 @@
       });
       if (q && !hits.length) {
         const o = document.createElement("div");
-        o.className = "combo-empty"; o.textContent = "没有匹配的处理人";
+        o.className = "combo-empty"; o.textContent = "No matching agents";
         list.appendChild(o);
       }
       list.hidden = !q;

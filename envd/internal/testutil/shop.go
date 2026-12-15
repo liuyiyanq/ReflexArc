@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// ShopEnv 是 scripts/with-shop.sh 起好的 shop-admin 实例.
+// ShopEnv describes a running shop-admin instance started by scripts/with-shop.sh.
 type ShopEnv struct {
 	URL       string
 	Schema    string
@@ -16,7 +16,7 @@ type ShopEnv struct {
 	RedisAddr string
 }
 
-// Shop 读取 scripts/with-shop.sh 设置的环境变量；没有设置时跳过测试.
+// Shop reads the environment variables set by scripts/with-shop.sh, skipping the test if unset.
 func Shop(t testing.TB) ShopEnv {
 	t.Helper()
 	e := ShopEnv{
@@ -27,7 +27,7 @@ func Shop(t testing.TB) ShopEnv {
 		RedisAddr: os.Getenv("ENVD_REDIS_ADDR"),
 	}
 	if e.URL == "" || e.Schema == "" || e.MySQLDSN == "" || e.RedisAddr == "" {
-		t.Skip("需要 scripts/with-shop.sh 起好的 shop-admin")
+		t.Skip("requires a shop-admin instance started via scripts/with-shop.sh")
 	}
 	db, err := strconv.Atoi(os.Getenv("ENVD_SHOP_REDIS_DB"))
 	if err != nil {

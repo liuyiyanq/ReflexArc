@@ -15,21 +15,21 @@ W, H, SCALE = 768, 480, 1280 / 768
     "text, want",
     [
         (
-            "Thought: 点提交\nAction: click(start_box='<|box_start|>(378,238)<|box_end|>')",
+            "Thought: Click submit\nAction: click(start_box='<|box_start|>(378,238)<|box_end|>')",
             VisionAction("click", 378, 238),
         ),
         ("Action: click(x=500, y=250)", VisionAction("click", 500, 250)),
         ("Action: click(100, 200, 300, 400)", VisionAction("click", 200, 300)),
         ("<point>12 34</point>", VisionAction("click", 12, 34)),
-        ("Action: type(content='蓝色马克杯\\n')", VisionAction("type", text="蓝色马克杯\n")),
+        ("Action: type(content='blue mug\\n')", VisionAction("type", text="blue mug\n")),
         ('Action: type("ops@example.com")', VisionAction("type", text="ops@example.com")),
         ("Action: hotkey(key='enter')", VisionAction("key", text="enter")),
         ("Action: scroll(start_box='(400,300)', direction='down')", VisionAction("scroll", 400, 300, "down")),
         ('Action: scroll(500, 500, "up")', VisionAction("scroll", 500, 500, "up")),
         ("Action: wait()", VisionAction("wait")),
-        ("Action: finished(content='9月最高')", VisionAction("finished", text="9月最高")),
-        ('Action: finished("已完成")', VisionAction("finished", text="已完成")),
-        ("我不知道", None),
+        ("Action: finished(content='September highest')", VisionAction("finished", text="September highest")),
+        ('Action: finished("Done")', VisionAction("finished", text="Done")),
+        ("I don't know", None),
     ],
 )
 def test_parse_action(text, want) -> None:
@@ -80,20 +80,20 @@ def test_run_uitars() -> None:
     gw = ScriptedGateway(
         "uitars",
         [
-            "Thought: 点输入框\nAction: click(start_box='(378,238)')",
-            "Action: type(content='蓝色\\n')",
+            "Thought: Click input\nAction: click(start_box='(378,238)')",
+            "Action: type(content='blue\\n')",
             "Action: scroll(start_box='(378,238)', direction='down')",
-            "Action: finished(content='完成')",
+            "Action: finished(content='Done')",
         ],
     )
     env = FakeEnv()
-    r = asyncio.run(VisionExecutor(gw, full_res=False).run(ExecRequest("搜索蓝色", 6, 60), env))
-    assert r.status == "claimed_done" and r.message == "完成"
+    r = asyncio.run(VisionExecutor(gw, full_res=False).run(ExecRequest("Search blue", 6, 60), env))
+    assert r.status == "claimed_done" and r.message == "Done"
     assert [s.action for s in r.steps] == ["click", "type", "scroll"]
     click = env.steps[0].click
     assert (click.x, click.y) == pytest.approx((378 / 756 * W * SCALE, 238 / 476 * H * SCALE))
-    assert env.steps[1].type.text == "蓝色"
-    assert env.steps[2].key.key == "Enter", "以换行结尾的输入后回车"
+    assert env.steps[1].type.text == "blue"
+    assert env.steps[2].key.key == "Enter", "press Enter after typing text ending with newline"
     assert env.steps[3].scroll.delta_y == 500
     assert r.cost.api_usd == pytest.approx(0.0008)
     first = gw.messages[0][0]["content"]
@@ -104,11 +104,11 @@ def test_run_uitars() -> None:
 
 
 def test_run_norm1000_with_errors() -> None:
-    gw = ScriptedGateway("norm1000", ["随便说说", 'Action: hotkey("f13")', "Action: click(500, 500)"])
+    gw = ScriptedGateway("norm1000", ["just chatting", 'Action: hotkey("f13")', "Action: click(500, 500)"])
     env = FakeEnv(invalid_keys={"f13"})
-    r = asyncio.run(VisionExecutor(gw, full_res=False).run(ExecRequest("点中间", 3, 60), env))
+    r = asyncio.run(VisionExecutor(gw, full_res=False).run(ExecRequest("Click center", 3, 60), env))
     assert r.status == "step_limit"
     assert [(s.action, s.ok) for s in r.steps] == [("invalid", False), ("key", False), ("click", True)]
     assert (env.steps[0].click.x, env.steps[0].click.y) == pytest.approx((640, 400))
-    assert "0 到 1000 的归一化坐标" in gw.messages[0][0]["content"][0]["text"]
-    assert "失败：unknown key" in gw.messages[2][0]["content"][0]["text"]
+    assert "normalized coordinates from 0 to 1000" in gw.messages[0][0]["content"][0]["text"]
+    assert "Failed: unknown key" in gw.messages[2][0]["content"][0]["text"]

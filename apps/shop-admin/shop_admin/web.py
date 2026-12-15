@@ -1,4 +1,4 @@
-"""页面公共部分：模板渲染、分页、提交后重定向的提示信息。"""
+"""Shared web utilities: template rendering, pagination, and post-redirect flash messages."""
 
 import math
 from dataclasses import dataclass
@@ -20,25 +20,25 @@ PAGE_SIZE = 10
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
-ORDER_STATUS = {"paid": "待发货", "shipped": "已发货", "completed": "已完成", "cancelled": "已取消"}
-REFUND_STATUS = {"pending": "待审核", "approved": "已同意", "rejected": "已拒绝"}
-PRODUCT_STATUS = {"on": "上架", "off": "下架"}
-REFUND_REASONS = ["质量问题", "发错货", "少件漏发", "不想要了", "其他"]
+ORDER_STATUS = {"paid": "To Ship", "shipped": "Shipped", "completed": "Completed", "cancelled": "Cancelled"}
+REFUND_STATUS = {"pending": "Pending", "approved": "Approved", "rejected": "Rejected"}
+PRODUCT_STATUS = {"on": "Listed", "off": "Unlisted"}
+REFUND_REASONS = ["Quality Issue", "Wrong Item", "Missing Item", "No Longer Needed", "Other"]
 
-# 提交成功后重定向时只带一个消息码，页面上显示对应的中文提示
+# Redirects after a successful submission pass only a message code; the page displays the matching text.
 MESSAGES = {
-    "product_created": "商品已创建",
-    "product_updated": "商品已保存",
-    "product_deleted": "商品已删除",
-    "order_shipped": "订单已标记为发货",
-    "order_cancelled": "订单已取消",
-    "note_added": "备注已添加",
-    "note_deleted": "备注已删除",
-    "refund_created": "退款申请已提交",
-    "refund_approved": "退款已同意",
-    "refund_rejected": "退款已拒绝",
-    "settings_saved": "设置已保存",
-    "shipping_saved": "物流设置已保存",
+    "product_created": "Product created",
+    "product_updated": "Product saved",
+    "product_deleted": "Product deleted",
+    "order_shipped": "Order marked as shipped",
+    "order_cancelled": "Order cancelled",
+    "note_added": "Note added",
+    "note_deleted": "Note deleted",
+    "refund_created": "Refund request submitted",
+    "refund_approved": "Refund approved",
+    "refund_rejected": "Refund rejected",
+    "settings_saved": "Settings saved",
+    "shipping_saved": "Shipping settings saved",
 }
 
 templates.env.globals.update(

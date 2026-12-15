@@ -13,14 +13,14 @@ import (
 	"github.com/pkg/errors"
 )
 
-// Runner 起停 App：Docker 起容器，Process 直接起进程.
+// Runner starts and stops an app: Docker runs containers, Process runs local processes.
 type Runner interface {
 	Start(ctx context.Context, name string, spec AppSpec, env map[string]string) (*Container, error)
 	Stop(ctx context.Context, name string) error
 }
 
-// Process 把 App 作为本机进程启动，用在跑不了 Docker 的机器上（如没有特权的容器实例）.
-// 命令里的 {port} 替换成本机空闲端口；进程放在独立进程组里，停止时整组结束.
+// Process runs apps as local processes on hosts where Docker is unavailable (such as unprivileged container instances).
+// Any {port} placeholder in Cmd is replaced with a free local port; each process runs in its own process group so Stop terminates the entire group.
 type Process struct {
 	mu    sync.Mutex
 	procs map[string]*proc
@@ -28,16 +28,16 @@ type Process struct {
 
 type proc struct {
 	cmd *exec.Cmd
-	// done 在进程退出后关闭；只有一个 goroutine 调 Wait
+	// done is closed after the process exits; only a single goroutine calls Wait.
 	done chan struct{}
 }
 
-// NewProcess 创建进程方式的 Runner.
+// NewProcess creates a process-based Runner.
 func NewProcess() *Process {
 	return &Process{procs: map[string]*proc{}}
 }
 
-// Start 启动进程并等到健康检查通过；进程的生命周期不跟随 ctx.
+// Start launches the process and waits for its health check to pass; process lifetime is not tied to ctx.
 func (p *Process) Start(ctx context.Context, name string, spec AppSpec, env map[string]string) (*Container, error) {
 	if len(spec.Cmd) == 0 {
 		return nil, errors.New("app cmd is empty")
@@ -51,7 +51,7 @@ func (p *Process) Start(ctx context.Context, name string, spec AppSpec, env map[
 	for i, a := range spec.Cmd {
 		args[i] = strings.ReplaceAll(a, "{port}", strconv.Itoa(port))
 	}
-	cmd := exec.Command(args[0], args[1:]...) //nolint:gosec // 命令来自 envd 配置文件
+	cmd := exec.Command(args[0], args[1:]...) //nolint:gosec // command comes from the envd config file
 	cmd.Dir = spec.Dir
 	cmd.Env = os.Environ()
 	for k, v := range env {
@@ -62,7 +62,7 @@ func (p *Process) Start(ctx context.Context, name string, spec AppSpec, env map[
 		return nil, errors.Wrapf(err, "start %s", name)
 	}
 	pr := &proc{cmd: cmd, done: make(chan struct{})}
-	// 进程提前退出时不必等满健康检查的超时
+	// Cancel health polling early if the process exits prematurely.
 	healthCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go func() {
@@ -81,7 +81,7 @@ func (p *Process) Start(ctx context.Context, name string, spec AppSpec, env map[
 	return c, nil
 }
 
-// Stop 结束进程组；没有这个进程时什么也不做.
+// Stop kills the process group; it is a no-op if no such process is running.
 func (p *Process) Stop(_ context.Context, name string) error {
 	p.mu.Lock()
 	pr, ok := p.procs[name]

@@ -1,4 +1,4 @@
-"""DOM 类执行器共用的页面工具：给可见的可交互控件编号并读取页面文本，按编号执行动作。"""
+"""Shared page helpers for DOM executors: number visible interactive controls, read text, and run actions by index."""
 
 from typing import Any
 
@@ -47,7 +47,7 @@ SNAPSHOT_JS = r"""
 
 
 async def evaluate_settled(page: Page, js: str, attempts: int = 3) -> Any:
-    """执行页面脚本；点击触发的跳转还没结束时脚本会因执行上下文被销毁而失败，等新页面加载完再试。"""
+    """Evaluate a page script; retry after reload if a click-triggered navigation destroys the execution context."""
     for i in range(attempts):
         try:
             return await page.evaluate(js)
@@ -59,7 +59,7 @@ async def evaluate_settled(page: Page, js: str, attempts: int = 3) -> Any:
 
 
 async def act(page: Page, a: dict[str, Any]) -> str | None:
-    """执行一个动作，返回错误描述；成功返回 None。"""
+    """Execute one action and return an error description, or None on success."""
     loc = page.locator(f'[data-ai-idx="{a.get("index")}"]')
     op = a.get("op")
     try:
@@ -74,9 +74,9 @@ async def act(page: Page, a: dict[str, Any]) -> str | None:
         elif op == "uncheck":
             await loc.uncheck(timeout=ACTION_TIMEOUT_MS)
         else:
-            return f"未知动作 {op}"
+            return f"Unknown action {op}"
         await page.wait_for_load_state("domcontentloaded")
         await page.wait_for_timeout(SETTLE_MS)
     except PlaywrightError as e:
-        return f"失败：{str(e).splitlines()[0][:120]}"
+        return f"Failed: {str(e).splitlines()[0][:120]}"
     return None

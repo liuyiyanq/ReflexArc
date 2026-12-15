@@ -1,10 +1,10 @@
-# ENV-08 可复现性与并发压测用的配置：8 个实例，不预热（测冷启动的就绪耗时）。
+# Config for ENV-08 reproducibility and concurrency stress testing: 8 instances, no warm-up (measures cold-start readiness latency).
 grpc_addr: 127.0.0.1:50051
-# Prometheus 跑在 colima 里，通过 host.docker.internal 访问宿主机上的这个端口
+# Prometheus runs inside colima and scrapes this port on the host via host.docker.internal
 metrics_addr: 127.0.0.1:9464
 mysql_dsn: root:reflexarc@tcp(127.0.0.1:3306)/
 redis_addr: 127.0.0.1:6379
-# 为空时自动查找（ENVD_CHROME、Playwright 缓存、系统 Chromium）
+# Auto-detect when empty (ENVD_CHROME, Playwright cache, system Chromium)
 chrome_path: ""
 work_dir: /tmp/reflexarc-envd-soak
 lease_ttl: 30s

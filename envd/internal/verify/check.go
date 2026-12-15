@@ -14,24 +14,24 @@ import (
 	"github.com/liuyiyanq/ReflexArc/envd/gen/envv1"
 )
 
-// SQLRunner 在实例库上只读执行查询，返回字符串化的结果行.
+// SQLRunner runs read-only queries against an instance schema and returns stringified rows.
 type SQLRunner interface {
 	Query(ctx context.Context, query string) ([][]string, error)
 }
 
-// KVReader 读取实例的 Redis；键不存在时 ok 为 false.
+// KVReader reads from an instance's Redis; ok is false when the key or field does not exist.
 type KVReader interface {
 	Get(ctx context.Context, key, field string) (value string, ok bool, err error)
 }
 
-// PageReader 读取当前页面的 URL，并在页面上执行选择器断言.
+// PageReader reads the current page URL and runs selector assertions against the page.
 type PageReader interface {
 	URL(ctx context.Context) (string, error)
-	// Find 返回是否存在匹配 selector、且文字包含 text（text 为空时不限）的元素
+	// Find reports whether an element matching selector exists and contains text (or any text if empty).
 	Find(ctx context.Context, selector, text string) (bool, error)
 }
 
-// Env 是一次判定能访问的实例状态；某项判定用不到的依赖可以为 nil.
+// Env exposes instance state accessible to verification; unused backends for a given check may be nil.
 type Env struct {
 	SQL    SQLRunner
 	KV     KVReader
@@ -39,7 +39,7 @@ type Env struct {
 	Answer string
 }
 
-// Verify 执行任务的全部 checks，全部通过才算成功.
+// Verify evaluates all checks of a task and returns true only if every check passes.
 func Verify(ctx context.Context, t *Task, env Env) (bool, []*envv1.CheckResult) {
 	results := make([]*envv1.CheckResult, 0, len(t.Checks))
 	success := true
@@ -53,7 +53,7 @@ func Verify(ctx context.Context, t *Task, env Env) (bool, []*envv1.CheckResult) 
 	return success, results
 }
 
-// Milestones 判定各里程碑当前是否达成，随每次 Observe 返回.
+// Milestones evaluates whether each milestone has been reached; returned with every Observe call.
 func Milestones(ctx context.Context, t *Task, env Env) []*envv1.MilestoneResult {
 	out := make([]*envv1.MilestoneResult, 0, len(t.Milestones))
 	for i := range t.Milestones {
@@ -63,7 +63,7 @@ func Milestones(ctx context.Context, t *Task, env Env) []*envv1.MilestoneResult 
 	return out
 }
 
-// Evaluate 执行一项判定；出错按未通过处理，detail 里写明原因.
+// Evaluate runs a single check; errors are treated as failures with details describing the cause.
 func Evaluate(ctx context.Context, c *Check, env Env) (bool, string) {
 	passed, detail, err := evaluate(ctx, c, env)
 	if err != nil {
@@ -149,7 +149,7 @@ func evaluate(ctx context.Context, c *Check, env Env) (bool, string, error) {
 	}
 }
 
-// expectRows 把 YAML 里的期望值统一成二维字符串：标量视为一行一列.
+// expectRows normalizes a YAML expected value into a 2D string table; scalars become a 1x1 table.
 func expectRows(v any) [][]string {
 	switch x := v.(type) {
 	case []any:
@@ -188,7 +188,7 @@ func rowsEqual(got, want [][]string) bool {
 	return true
 }
 
-// valuesEqual 先按字符串比；两边都是数字时按数值比，所以 DECIMAL 的 "25.00" 等于期望的 25.
+// valuesEqual compares as strings first, then numerically if both parse as numbers (so DECIMAL "25.00" equals 25).
 func valuesEqual(got, want string) bool {
 	if got == want {
 		return true

@@ -11,36 +11,36 @@ import (
 	"github.com/pkg/errors"
 )
 
-// AppSpec 描述一类 App 容器.
+// AppSpec describes how to run an app container or process.
 type AppSpec struct {
 	Image string
-	// Network 是 App 容器要加入的 docker 网络，MySQL / Redis 在这个网络里
+	// Network is the Docker network the app container joins, where MySQL and Redis live.
 	Network string
-	// DatabaseURL 是带 %s 占位符（实例库名）的 SQLAlchemy 连接串，如 mysql+pymysql://root:pw@mysql:3306/%s
+	// DatabaseURL is a SQLAlchemy DSN with a %s placeholder for the instance schema, e.g. mysql+pymysql://root:pw@mysql:3306/%s.
 	DatabaseURL string
-	// RedisURL 是带 %d 占位符（db 编号）的连接串，如 redis://redis:6379/%d
+	// RedisURL is a Redis URL with a %d placeholder for the DB index, e.g. redis://redis:6379/%d.
 	RedisURL string
-	// Port 是容器内监听的端口
+	// Port is the port listened to inside the container.
 	Port string
-	// Cmd 非空时不用 Docker，直接起进程（见 Process）；{port} 替换成本机空闲端口
+	// When Cmd is non-empty, launch the app directly as a local process (see Process) instead of Docker; {port} is replaced with a free local port.
 	Cmd []string
-	// Dir 是进程的工作目录
+	// Dir is the working directory for the local process.
 	Dir string
 }
 
-// Container 是一个运行中的 App 容器.
+// Container represents a running app container or process.
 type Container struct {
 	Name string
-	// URL 是宿主机访问 App 的地址，如 http://127.0.0.1:55012
+	// URL is the host-reachable address of the app, e.g. http://127.0.0.1:55012.
 	URL string
 }
 
-// Docker 通过 docker CLI 管理 App 容器；DOCKER_HOST 从环境变量继承（colima 的 socket）.
+// Docker manages app containers via the docker CLI; DOCKER_HOST is inherited from the environment (e.g. Colima socket).
 type Docker struct {
 	Bin string
 }
 
-// Start 启动容器，把端口映射到宿主机 127.0.0.1 的随机端口，并等到健康检查通过.
+// Start launches the container, binds its port to a random port on 127.0.0.1, and waits for the health check to pass.
 func (d Docker) Start(ctx context.Context, name string, spec AppSpec, env map[string]string) (*Container, error) {
 	_, _ = d.run(ctx, "rm", "-f", name)
 	args := []string{"run", "-d", "--name", name, "--network", spec.Network, "-p", "127.0.0.1::" + spec.Port}
@@ -65,7 +65,7 @@ func (d Docker) Start(ctx context.Context, name string, spec AppSpec, env map[st
 	return c, nil
 }
 
-// Stop 删除容器.
+// Stop removes the container.
 func (d Docker) Stop(ctx context.Context, name string) error {
 	_, err := d.run(ctx, "rm", "-f", name)
 	return err

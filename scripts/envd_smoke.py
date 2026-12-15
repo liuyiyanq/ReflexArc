@@ -1,7 +1,8 @@
-"""envd 冒烟：用 Python stub 跑通 Reset → Observe → Step → Verify → Release。
+"""envd smoke test: run Reset -> Observe -> Step -> Verify -> Release via the Python stub.
 
-中途用 Playwright 通过 cdp_url 直连沙箱浏览器点击按钮，模拟 DOM 类执行器的路径。
-用法：先 make envd-run，再 make envd-smoke。
+Connects directly to the sandbox browser over cdp_url with Playwright to click buttons,
+simulating the path taken by DOM-based executors.
+Usage: run `make envd-run` first, then `make envd-smoke`.
 """
 
 import sys
@@ -34,50 +35,50 @@ def main() -> None:
     t0 = time.monotonic()
     env = stub.Reset(pb.ResetRequest(task_id=TASK, seed=7), timeout=120)
     print(f"Reset {time.monotonic() - t0:.2f}s env_id={env.env_id}")
-    check(env.cdp_url.startswith("ws://127.0.0.1:"), "返回 cdp_url")
+    check(env.cdp_url.startswith("ws://127.0.0.1:"), "returned cdp_url")
 
     obs = stub.Observe(pb.ObserveRequest(env_id=env.env_id), timeout=30)
     print(f"Observe url={obs.url} title={obs.title}")
-    check(obs.url.endswith("/orders"), "起始页是订单列表")
-    check(obs.screenshot_width == 768 and obs.screenshot[:4] == b"\x89PNG", "截图 768 宽 PNG")
-    check(obs.features.interactive_count > 0, f"可交互元素 {obs.features.interactive_count} 个")
-    check('heading "订单管理"' in obs.ax_tree, "无障碍树里有页面标题")
-    check(not milestones(obs)["open_order"], "里程碑尚未达成")
-    check(not stub.Verify(pb.VerifyRequest(env_id=env.env_id), timeout=30).success, "初始状态 Verify 失败")
+    check(obs.url.endswith("/orders"), "start page is orders list")
+    check(obs.screenshot_width == 768 and obs.screenshot[:4] == b"\x89PNG", "screenshot is 768px-wide PNG")
+    check(obs.features.interactive_count > 0, f"{obs.features.interactive_count} interactive elements")
+    check('heading "Orders"' in obs.ax_tree, "accessibility tree contains page heading")
+    check(not milestones(obs)["open_order"], "milestone not yet reached")
+    check(not stub.Verify(pb.VerifyRequest(env_id=env.env_id), timeout=30).success, "initial Verify fails")
 
     stub.Step(pb.StepRequest(env_id=env.env_id, action=pb.Action(goto=pb.Goto(url=f"/orders/{ORDER}"))), timeout=30)
     obs = stub.Observe(pb.ObserveRequest(env_id=env.env_id), timeout=30)
-    check(milestones(obs)["open_order"], "Step goto 后里程碑 open_order 达成")
+    check(milestones(obs)["open_order"], "milestone open_order reached after Step goto")
 
     with sync_playwright() as p:
         browser = p.chromium.connect_over_cdp(env.cdp_url)
         page = browser.contexts[0].pages[0]
-        check(page.url.endswith(f"/orders/{ORDER}"), "CDP 直连看到的是同一个页面")
-        page.get_by_role("button", name="发货").click()
-        page.locator("#confirm-modal").get_by_role("button", name="确定").click()
+        check(page.url.endswith(f"/orders/{ORDER}"), "direct CDP connection sees the same page")
+        page.get_by_role("button", name="Ship").click()
+        page.locator("#confirm-modal").get_by_role("button", name="Confirm").click()
         page.get_by_role("status").wait_for()
 
     stub.Step(pb.StepRequest(env_id=env.env_id, action=pb.Action(wait=pb.Wait(ms=100))), timeout=30)
     v = stub.Verify(pb.VerifyRequest(env_id=env.env_id), timeout=30)
     for c in v.checks:
         if not c.passed:
-            print(f"    检查 {c.index}（{c.type}）未通过：{c.detail}")
-    check(v.success and all(c.passed for c in v.checks), f"发货后 Verify 成功（{len(v.checks)} 项检查）")
+            print(f"    check {c.index} ({c.type}) failed: {c.detail}")
+    check(v.success and all(c.passed for c in v.checks), f"Verify succeeded after shipping ({len(v.checks)} checks)")
 
     hb = stub.Heartbeat(pb.HeartbeatRequest(env_id=env.env_id), timeout=10)
-    check(hb.lease_expires_at.seconds > time.time(), "Heartbeat 续租")
+    check(hb.lease_expires_at.seconds > time.time(), "Heartbeat renewed lease")
     stub.Release(pb.ReleaseRequest(env_id=env.env_id), timeout=10)
     try:
         stub.Observe(pb.ObserveRequest(env_id=env.env_id), timeout=10)
-        check(False, "Release 后 env 失效")
+        check(False, "env invalidated after Release")
     except grpc.RpcError as e:
-        check(e.code() == grpc.StatusCode.NOT_FOUND, "Release 后 env 失效")
+        check(e.code() == grpc.StatusCode.NOT_FOUND, "env invalidated after Release")
 
     try:
         stub.Step(pb.StepRequest(env_id="nope", action=pb.Action(wait=pb.Wait(ms=1))), timeout=10)
     except grpc.RpcError as e:
-        check(e.code() == grpc.StatusCode.NOT_FOUND, "未知 env 返回 NOT_FOUND")
-    print(f"冒烟通过，总耗时 {time.monotonic() - t0:.2f}s")
+        check(e.code() == grpc.StatusCode.NOT_FOUND, "unknown env returns NOT_FOUND")
+    print(f"Smoke test passed, total time {time.monotonic() - t0:.2f}s")
 
 
 if __name__ == "__main__":

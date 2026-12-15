@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}值班设置{% endblock %}
+{% block title %}On-Call Settings{% endblock %}
 {% block content %}
 <form class="form" method="post" action="/duty">
   {% for i in range(1, 8) %}
-  <div class="row"><span class="field-name">周{{ weekdays[i - 1] }}</span>
+  <div class="row"><span class="field-name">{{ weekdays[i - 1] }}</span>
     <hd-select name="day{{ i }}" value="{{ agents[i] }}" options="{{ AGENTS | join('|') }}"></hd-select></div>
   {% endfor %}
   {% for k, label in switches.items() %}
   <div class="row"><span class="field-name">{{ label }}</span>
     <hd-switch name="{{ k }}" value="{{ p[k] }}"></hd-switch></div>
   {% endfor %}
-  <div class="form-actions"><button class="btn btn-primary" type="submit">保存设置</button></div>
+  <div class="form-actions"><button class="btn btn-primary" type="submit">Save Settings</button></div>
 </form>
 {% endblock %}
 {% block script %}<script src="/static/components.js"></script>{% endblock %}

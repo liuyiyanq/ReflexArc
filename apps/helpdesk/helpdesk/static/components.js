@@ -1,6 +1,6 @@
-// 封闭 Shadow DOM 组件：控件在 closed shadow root 里，外部脚本和 DOM 类执行器都碰不到，
-// 只能看截图按坐标操作。组件把当前值写进表单里的隐藏字段，随“保存设置”一起提交。
-// window.__hitPoint(id) 返回组件内某个控件的页面坐标，供标准答案脚本点击。
+// Closed Shadow DOM components: controls live inside a closed shadow root, inaccessible to external scripts and DOM-only agents,
+// requiring visual coordinate interaction. Components sync their values into hidden form inputs submitted with "Save Settings".
+// window.__hitPoint(id) returns page coordinates for a control inside a component for golden scripts.
 (() => {
   const hitEls = new Map();
   window.__hitPoint = (id) => {
@@ -10,7 +10,7 @@
     return {x: r.left + r.width / 2, y: r.top + r.height / 2};
   };
   const CSS = `
-    :host { display: inline-block; font: 14px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    :host { display: inline-block; font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     input { padding: 4px 6px; border: 1px solid #d0d3d6; border-radius: 4px; width: 110px; font: inherit; }
     button { padding: 4px 10px; border: 1px solid #d0d3d6; background: #fff; border-radius: 4px; cursor: pointer; font: inherit; }
     .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
@@ -42,19 +42,19 @@
     shell(html) { this.root.innerHTML = `<style>${CSS}</style>${html}`; }
   }
 
-  // 开关：点击在 on / off 两个值之间切换
+  // Switch: toggles between on and off when clicked
   customElements.define('hd-switch', class extends Base {
     render() {
       const on = this.value === 'on';
       this.shell(`<span class="switch"><span class="track ${on ? 'on' : ''}"><span class="knob"></span></span>
-        <span>${on ? '已开启' : '已关闭'}</span></span>`);
+        <span>${on ? 'On' : 'Off'}</span></span>`);
       this.reg('switch', this.root.querySelector('.track')).addEventListener('click', () => {
         this.value = on ? 'off' : 'on'; this.render();
       });
     }
   });
 
-  // 下拉：点击当前值展开选项列表，点击选项选中
+  // Dropdown: click the current value to open options, click an option to select it
   customElements.define('hd-select', class extends Base {
     render(open = false) {
       const opts = this.getAttribute('options').split('|');

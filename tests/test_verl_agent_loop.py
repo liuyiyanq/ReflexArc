@@ -1,5 +1,5 @@
-"""RL-03 的 verl 集成测试：真实的 verl Continuous Token 拼接 + Qwen3-VL 的 tokenizer / processor，
-vLLM 生成和 envd 换成假的。只在装了 rl extra 的环境里跑（CI 和 Mac 上跳过）。
+"""verl integration test for RL-03: real verl Continuous Token merging + Qwen3-VL tokenizer / processor,
+with vLLM generation and envd mocked. Runs only with the `rl` extra installed (skipped in CI and on macOS).
 
   UV_PROJECT_ENVIRONMENT=/data/venv-rl uv run --extra rl pytest -q tests/test_verl_agent_loop.py
 """
@@ -96,7 +96,7 @@ def _wrap(cfg):
 
 
 def run(tmp_path, outputs, fast_results):
-    """verl 在事件循环里构造 AgentLoop（基类构造时取当前循环），这里照做。"""
+    """verl constructs AgentLoop inside an event loop (base class grabs the running loop); mirror that here."""
 
     async def main():
         loop, server, processor = make_agent_loop(tmp_path, outputs, fast_results)
@@ -108,19 +108,20 @@ def run(tmp_path, outputs, fast_results):
 def test_planner_agent_loop_tokens(tmp_path) -> None:
     out, server, processor = run(tmp_path, [DISPATCH, FINISH], [done()])
     tok = processor.tokenizer
-    assert [n for _, n in server.calls] == [1, 2], "每回合生成时带上到目前为止的全部截图"
-    assert server.max_tokens == [val.TURN_MAX_TOKENS] * 2, "每回合单独限制生成长度"
+    assert [n for _, n in server.calls] == [1, 2], "each turn's generation receives all screenshots so far"
+    assert server.max_tokens == [val.TURN_MAX_TOKENS] * 2, "each turn caps generation length independently"
     assert out.reward_score > 0.5 and out.extra_fields["success"] and not out.extra_fields["env_failure"]
     assert len(out.response_ids) == len(out.response_mask)
 
     planner = tok.decode([t for t, m in zip(out.response_ids, out.response_mask, strict=True) if m])
     others = tok.decode([t for t, m in zip(out.response_ids, out.response_mask, strict=True) if not m])
-    assert DISPATCH in planner and FINISH in planner, "Planner 生成的 token 都在 mask 里"
-    assert "上一回合" in others and "上一回合" not in planner, "观测和执行器反馈不进 mask"
+    assert DISPATCH in planner and FINISH in planner, "all Planner-generated tokens must be inside the mask"
+    assert "claimed_done" in others and "claimed_done" not in planner, "executor feedback must stay outside the mask"
+    assert "http://app/" in others and "http://app/" not in planner, "observations must stay outside the mask"
 
     vision_start = tok.convert_tokens_to_ids("<|vision_start|>")
     full = out.prompt_ids + out.response_ids
-    assert full.count(vision_start) == len(out.multi_modal_data["images"]) == 2, "图片占位与图片一一对应"
+    assert full.count(vision_start) == len(out.multi_modal_data["images"]) == 2, "image placeholders match images 1:1"
     assert out.prompt_ids.count(vision_start) == 1
 
 

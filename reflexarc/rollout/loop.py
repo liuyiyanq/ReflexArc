@@ -1,7 +1,7 @@
-"""Agent Loop：一条轨迹的完整循环（架构文档第 3 节）。
+"""Agent Loop: full lifecycle of a single trajectory (Architecture Doc Section 3).
 
-Reset → Observe → [Planner 决策 → dispatch 给执行器 → Observe → Verifier] × N → Verify → Release
-最终成功以 envd 的 Verify 为准；Verifier 的输出回给 Planner，也供阈值路由使用。
+Reset -> Observe -> [Planner decision -> dispatch to executor -> Observe -> Verifier] x N -> Verify -> Release
+Final success is determined by envd's Verify; Verifier output is returned to the Planner and used by threshold routing.
 """
 
 import logging
@@ -25,9 +25,9 @@ from reflexarc.rollout.policy import Policy
 
 log = logging.getLogger(__name__)
 
-# 单次子目标的墙钟上限
+# Wall-clock deadline for a single subgoal dispatch
 DISPATCH_DEADLINE_S = 180.0
-# 这些 error_code 属于基础设施异常，轨迹不进训练，计入环境稳定性指标
+# These error_codes represent infrastructure failures; excluded from training and tracked in env stability metrics
 ENV_ERROR_CODES = {"env_lost", "upstream_unavailable", "budget_exceeded"}
 
 
@@ -79,7 +79,7 @@ class AgentLoop:
         reset_s = None
         try:
             async with self.client.env(task.id, seed=seed) as env:
-                # 环境就绪耗时：从发出 Reset 到实例可用
+                # Environment readiness latency: from Reset request until the instance is ready
                 reset_s = round(time.monotonic() - start, 3)
                 answer = await self._turns(task, env, ep)
                 v = await env.verify(answer=answer)
@@ -87,7 +87,7 @@ class AgentLoop:
                 ep.verify_details = [
                     {"index": c.index, "type": c.type, "passed": c.passed, "detail": c.detail} for c in v.checks
                 ]
-        except Exception as e:  # noqa: BLE001 环境层面的异常记成 env 类失败，不影响其他轨迹
+        except Exception as e:  # noqa: BLE001 Record env-layer exceptions as env failures without affecting other episodes
             log.warning("episode %s %s failed: %s", ep.episode_id, task.id, e)
             ep.failure = ep.failure or Failure(category="env", reason=f"{type(e).__name__}: {str(e)[:200]}")
         ep.reward = {"outcome": 1.0 if ep.success else 0.0, "wall_s": round(time.monotonic() - start, 2)}
@@ -108,7 +108,7 @@ class AgentLoop:
             try:
                 ctx.add_observation(obs, feedback)
             except ContextLimitError as e:
-                ep.failure = Failure(category="plan", reason=f"上下文超限：{e}", turn_index=turn)
+                ep.failure = Failure(category="plan", reason=f"context limit exceeded: {e}", turn_index=turn)
                 return ""
             prompt_text = ctx.messages()[-1]["content"][0]["text"]
             ref = self.writer.put_screenshot(obs.screenshot) if obs.screenshot else ""
@@ -134,7 +134,7 @@ class AgentLoop:
             if isinstance(action, Finish):
                 return action.answer
             if isinstance(action, Abort):
-                ep.failure = Failure(category="plan", reason=f"abort：{action.reason}", turn_index=turn)
+                ep.failure = Failure(category="plan", reason=f"abort: {action.reason}", turn_index=turn)
                 return ""
             before = obs
             result = await self.gateway.run(
@@ -165,7 +165,7 @@ class AgentLoop:
             feedback = TurnFeedback(
                 executor=action.executor, subgoal=action.subgoal, result=result, verifier=verifier_out
             )
-        ep.failure = ep.failure or Failure(category="plan", reason="达到回合上限", turn_index=task.max_turns - 1)
+        ep.failure = ep.failure or Failure(category="plan", reason="max turns reached", turn_index=task.max_turns - 1)
         return ""
 
 
@@ -192,7 +192,7 @@ def action_dict(a: Dispatch | Finish | Abort) -> dict:
 
 
 def episode_cost(ep: Episode) -> Cost:
-    """轨迹的总花费：执行器调用加上 Planner 自己的 API 花费。"""
+    """Total trajectory cost: executor calls plus Planner's own API spend."""
     total = Cost(api_usd=sum(t.cost_usd for t in ep.turns))
     for t in ep.turns:
         if t.exec_call is not None:

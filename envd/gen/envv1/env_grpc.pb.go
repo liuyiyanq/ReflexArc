@@ -4,7 +4,7 @@
 // - protoc             v7.35.1
 // source: reflexarc/env/v1/env.proto
 
-// envd 环境服务协议：Rollout Worker 通过它申请、观测、操作和判定沙箱实例。
+// envd environment service protocol: used by Rollout Workers to allocate, observe, control, and verify sandbox instances.
 
 package envv1
 
@@ -33,17 +33,17 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type EnvServiceClient interface {
-	// 申请实例并初始化到任务初态，返回 env_id、cdp_url 和租约
+	// Acquire an instance initialized to the task's starting state, returning env_id, cdp_url, and lease.
 	Reset(ctx context.Context, in *ResetRequest, opts ...grpc.CallOption) (*ResetResponse, error)
-	// 采集当前观测：截图、URL、精简无障碍树、页面特征、里程碑判定
+	// Capture the current observation: screenshot, URL, compact accessibility tree, page features, and milestone status.
 	Observe(ctx context.Context, in *ObserveRequest, opts ...grpc.CallOption) (*Observation, error)
-	// 原子浏览器动作：click(x,y) / type / key / scroll / goto / wait
+	// Execute an atomic browser action: click(x,y) / type / key / scroll / goto / wait.
 	Step(ctx context.Context, in *StepRequest, opts ...grpc.CallOption) (*StepResponse, error)
-	// 按任务定义检查真实状态，返回是否成功和每项检查明细
+	// Verify the ground-truth state against the task definition, returning overall success and per-check details.
 	Verify(ctx context.Context, in *VerifyRequest, opts ...grpc.CallOption) (*VerifyResponse, error)
-	// 续租；租约过期后 envd 自行回收实例
+	// Extend the lease; envd reclaims the instance automatically once its lease expires.
 	Heartbeat(ctx context.Context, in *HeartbeatRequest, opts ...grpc.CallOption) (*HeartbeatResponse, error)
-	// 归还实例，envd 异步重置后放回空闲池
+	// Return the instance so envd can asynchronously reset and return it to the idle pool.
 	Release(ctx context.Context, in *ReleaseRequest, opts ...grpc.CallOption) (*ReleaseResponse, error)
 }
 
@@ -119,17 +119,17 @@ func (c *envServiceClient) Release(ctx context.Context, in *ReleaseRequest, opts
 // All implementations must embed UnimplementedEnvServiceServer
 // for forward compatibility.
 type EnvServiceServer interface {
-	// 申请实例并初始化到任务初态，返回 env_id、cdp_url 和租约
+	// Acquire an instance initialized to the task's starting state, returning env_id, cdp_url, and lease.
 	Reset(context.Context, *ResetRequest) (*ResetResponse, error)
-	// 采集当前观测：截图、URL、精简无障碍树、页面特征、里程碑判定
+	// Capture the current observation: screenshot, URL, compact accessibility tree, page features, and milestone status.
 	Observe(context.Context, *ObserveRequest) (*Observation, error)
-	// 原子浏览器动作：click(x,y) / type / key / scroll / goto / wait
+	// Execute an atomic browser action: click(x,y) / type / key / scroll / goto / wait.
 	Step(context.Context, *StepRequest) (*StepResponse, error)
-	// 按任务定义检查真实状态，返回是否成功和每项检查明细
+	// Verify the ground-truth state against the task definition, returning overall success and per-check details.
 	Verify(context.Context, *VerifyRequest) (*VerifyResponse, error)
-	// 续租；租约过期后 envd 自行回收实例
+	// Extend the lease; envd reclaims the instance automatically once its lease expires.
 	Heartbeat(context.Context, *HeartbeatRequest) (*HeartbeatResponse, error)
-	// 归还实例，envd 异步重置后放回空闲池
+	// Return the instance so envd can asynchronously reset and return it to the idle pool.
 	Release(context.Context, *ReleaseRequest) (*ReleaseResponse, error)
 	mustEmbedUnimplementedEnvServiceServer()
 }

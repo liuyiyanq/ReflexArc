@@ -1,6 +1,6 @@
 {% extends "kb_base.html" %}
 {% block content %}
 <h3>{{ a.title }}</h3>
-<p class="meta">{{ '已发布' if a.status == 'published' else '草稿' }} · 更新于 {{ a.updated_at.strftime('%Y-%m-%d %H:%M') }}</p>
+<p class="meta">{{ 'Published' if a.status == 'published' else 'Draft' }} · Updated {{ a.updated_at.strftime('%Y-%m-%d %H:%M') }}</p>
 <p>{{ a.body }}</p>
 {% endblock %}

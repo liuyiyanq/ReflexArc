@@ -32,11 +32,11 @@ def test_client_server_roundtrip() -> None:
         assert v.health() == {"model_dir": "runs/verifier-v1"}
         out = asyncio.run(
             v.score(
-                "改优先级",
-                "改为低",
+                "Change priority",
+                "Set to Low",
                 pb.Observation(screenshot=b"before"),
                 pb.Observation(screenshot=b"after"),
-                ExecResult(status="claimed_done", message="已改为低"),
+                ExecResult(status="claimed_done", message="Changed to Low"),
             )
         )
     finally:
@@ -44,9 +44,9 @@ def test_client_server_roundtrip() -> None:
     assert out.p_done == pytest.approx(0.73)
     req = scorer.reqs[0]
     assert (req["instruction"], req["subgoal"], req["status"], req["message"]) == (
-        "改优先级",
-        "改为低",
+        "Change priority",
+        "Set to Low",
         "claimed_done",
-        "已改为低",
+        "Changed to Low",
     )
     assert (req["before"], req["after"]) == ("YmVmb3Jl", "YWZ0ZXI=")

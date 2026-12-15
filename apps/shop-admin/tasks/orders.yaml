@@ -1,8 +1,8 @@
-# 订单类任务：发货、取消、备注。fixture 原有 20 个待发货订单、93 个已发货订单、60 条备注。
+# Order tasks: shipping, cancellation, and notes. The fixture starts with 20 paid (to-ship) orders, 93 shipped orders, and 60 notes.
 - id: shop.order.ship_by_no_001
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 把订单 20260308-0001 标记为已发货。
+  instruction: Mark order 20260308-0001 as shipped.
   start_url: /
   max_turns: 8
   tags: [order, modal]
@@ -16,13 +16,13 @@
 - id: shop.order.ship_by_customer_002
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 客户“何超”有一个订单还没发货，请为这个订单发货。
+  instruction: 'Customer "Ryan Adams" has an unshipped order. Please ship it.'
   start_url: /
   max_turns: 10
   tags: [order, search, modal]
   milestones:
     - id: search_customer
-      check: {type: url_match, pattern: "^/orders\\?.*q=%E4%BD%95%E8%B6%85"}
+      check: {type: url_match, pattern: "^/orders\\?.*q=Ryan(\\+|%20)Adams"}
     - id: open_order
       check: {type: url_match, pattern: "^/orders/20260308-0008$"}
   checks:
@@ -32,7 +32,7 @@
 - id: shop.order.ship_oldest_003
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 在所有待发货订单中，找到下单时间最早的那一个并为它发货。
+  instruction: Find the oldest order awaiting shipment and ship it.
   start_url: /orders
   max_turns: 12
   tags: [order, filter, pagination, modal]
@@ -48,7 +48,7 @@
 - id: shop.order.cancel_004
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 客户吴强要求取消订单 20260310-0005，请取消这个订单。
+  instruction: Customer Mason Walker requested to cancel order 20260310-0005. Please cancel this order.
   start_url: /
   max_turns: 8
   tags: [order, modal]
@@ -62,7 +62,7 @@
 - id: shop.order.cancel_with_note_005
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 取消订单 20260309-0004，并在这个订单上添加备注“客户申请取消”。
+  instruction: 'Cancel order 20260309-0004 and add the note "Customer requested cancellation" to it.'
   start_url: /orders
   max_turns: 10
   tags: [order, modal, multi-step]
@@ -73,13 +73,13 @@
       check: {type: sql, query: "SELECT status FROM orders WHERE order_no = '20260309-0004'", expect: cancelled}
   checks:
     - {type: sql, query: "SELECT status FROM orders WHERE order_no = '20260309-0004'", expect: cancelled}
-    - {type: sql, query: "SELECT COUNT(*) FROM order_notes WHERE order_no = '20260309-0004' AND content = '客户申请取消'", expect: 1}
+    - {type: sql, query: "SELECT COUNT(*) FROM order_notes WHERE order_no = '20260309-0004' AND content = 'Customer requested cancellation'", expect: 1}
     - {type: sql, query: "SELECT COUNT(*) FROM orders WHERE status = 'paid'", expect: 19}
 
 - id: shop.order.note_add_006
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 给订单 20260306-0009 添加一条备注：已补发赠品。
+  instruction: 'Add a note to order 20260306-0009: "Replacement gift sent".'
   start_url: /
   max_turns: 8
   tags: [order, form]
@@ -87,13 +87,13 @@
     - id: open_order
       check: {type: url_match, pattern: "^/orders/20260306-0009$"}
   checks:
-    - {type: sql, query: "SELECT COUNT(*) FROM order_notes WHERE order_no = '20260306-0009' AND content = '已补发赠品'", expect: 1}
+    - {type: sql, query: "SELECT COUNT(*) FROM order_notes WHERE order_no = '20260306-0009' AND content = 'Replacement gift sent'", expect: 1}
     - {type: sql, query: "SELECT COUNT(*) FROM order_notes", expect: 61}
 
 - id: shop.order.note_delete_007
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 订单 20260307-0004 上有一条“客户来电催单”的备注已经处理完了，请把它删除。
+  instruction: 'The note "Customer called to follow up" on order 20260307-0004 has been resolved. Please delete it.'
   start_url: /
   max_turns: 8
   tags: [order, modal]
@@ -107,7 +107,7 @@
 - id: shop.order.ship_and_note_008
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 给订单 20260311-0007 发货，并添加备注“顺丰单号 SF1234567890”。
+  instruction: 'Ship order 20260311-0007 and add the note "SF Express tracking SF1234567890".'
   start_url: /orders
   max_turns: 10
   tags: [order, modal, form, multi-step]
@@ -118,12 +118,12 @@
       check: {type: sql, query: "SELECT status FROM orders WHERE order_no = '20260311-0007'", expect: shipped}
   checks:
     - {type: sql, query: "SELECT status FROM orders WHERE order_no = '20260311-0007'", expect: shipped}
-    - {type: sql, query: "SELECT COUNT(*) FROM order_notes WHERE order_no = '20260311-0007' AND content = '顺丰单号 SF1234567890'", expect: 1}
+    - {type: sql, query: "SELECT COUNT(*) FROM order_notes WHERE order_no = '20260311-0007' AND content = 'SF Express tracking SF1234567890'", expect: 1}
 
 - id: shop.order.ship_two_009
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 客户林军和孙涛各有一个待发货订单，请把这两个订单都发货。
+  instruction: Customers Caleb Baker and Owen Allen each have one order awaiting shipment. Please ship both orders.
   start_url: /orders
   max_turns: 14
   tags: [order, search, modal, multi-step]

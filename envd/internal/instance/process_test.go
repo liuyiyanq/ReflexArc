@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// healthServer 是一个只回答 /__health 的 Python 小服务，端口取命令行参数，顺带回显 APP_ENV.
+// healthServer is a minimal Python server answering /__health on the port passed via argv, echoing APP_ENV.
 const healthServer = `
 import http.server, os, sys
 class H(http.server.BaseHTTPRequestHandler):
@@ -28,16 +28,16 @@ http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
 func TestProcess_StartStop(t *testing.T) {
 	py, err := exec.LookPath("python3")
 	if err != nil {
-		t.Skip("没有 python3")
+		t.Skip("python3 not found")
 	}
 	tests := []struct {
 		name    string
 		cmd     []string
 		wantErr bool
 	}{
-		{name: "健康检查通过", cmd: []string{py, "-c", healthServer, "{port}"}},
-		{name: "命令为空", cmd: nil, wantErr: true},
-		{name: "进程起来就退出", cmd: []string{py, "-c", "import sys; sys.exit(1)"}, wantErr: true},
+		{name: "health check passes", cmd: []string{py, "-c", healthServer, "{port}"}},
+		{name: "empty command", cmd: nil, wantErr: true},
+		{name: "process exits immediately", cmd: []string{py, "-c", "import sys; sys.exit(1)"}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -56,8 +56,8 @@ func TestProcess_StartStop(t *testing.T) {
 
 			require.NoError(t, p.Stop(ctx, "app"))
 			_, err = http.Get(c.URL + "/__health")
-			assert.Error(t, err, "停止后端口应该已经关闭")
-			assert.NoError(t, p.Stop(ctx, "app"), "重复停止不报错")
+			assert.Error(t, err, "port should be closed after Stop")
+			assert.NoError(t, p.Stop(ctx, "app"), "repeated Stop should not error")
 		})
 	}
 }

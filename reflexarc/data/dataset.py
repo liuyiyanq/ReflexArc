@@ -1,7 +1,8 @@
-"""数据集版本：不可变的 manifest，以内容哈希作为版本号；训练只凭版本号加载数据。
+"""Dataset versioning: immutable manifests keyed by content hash; training loads data strictly by version.
 
-manifest 记录来源 Parquet、筛选条件、episode 列表及每条轨迹的内容哈希、轨迹来自哪些代码 commit 和环境版本。
-同样的输入（同一批轨迹、同一个筛选条件）生成的版本号相同；加载时校验内容哈希，源数据被改动会报错。
+A manifest records the source Parquet directory, filter predicate, episode list with per-episode content hashes,
+and the code commits and environment versions present. Identical inputs (same episodes and filter) yield the
+same version ID; loading verifies content hashes and fails if the source data was modified.
 """
 
 import hashlib
@@ -33,10 +34,10 @@ def content_hash(raw: str) -> str:
 
 
 def create(source: Path, where: str = "TRUE", root: Path = DEFAULT_ROOT) -> Manifest:
-    """从 compact 产出的 Parquet 目录按条件选出轨迹，写入 manifest，返回它。"""
+    """Select episodes matching `where` from a compacted Parquet directory, write the manifest, and return it."""
     rows = connect(source).sql(f"SELECT episode_id, raw FROM episodes WHERE {where} ORDER BY episode_id").fetchall()
     if not rows:
-        raise ValueError(f"筛选条件 {where!r} 没有选中任何轨迹")
+        raise ValueError(f"Filter {where!r} matched no episodes")
     episodes = {eid: content_hash(raw) for eid, raw in rows}
     parsed = [Episode.model_validate_json(raw) for _, raw in rows]
     body = {
@@ -46,13 +47,13 @@ def create(source: Path, where: str = "TRUE", root: Path = DEFAULT_ROOT) -> Mani
         "code_commits": sorted({e.code_commit for e in parsed}),
         "env_versions": sorted({e.env_version for e in parsed}),
     }
-    # 版本号只取决于选中了哪些轨迹、它们的内容和筛选条件，与来源路径无关
+    # Version ID depends only on the selected episodes, their contents, and the filter, not on the source path
     key = json.dumps({k: body[k] for k in ("where", "episodes")}, sort_keys=True, ensure_ascii=False)
     m = Manifest(version="ds-" + hashlib.sha256(key.encode()).hexdigest()[:12], **body)
     root.mkdir(parents=True, exist_ok=True)
     path = root / f"{m.version}.json"
     if path.exists() and json.loads(path.read_text())["episodes"] != m.episodes:
-        raise RuntimeError(f"{path} 已存在且内容不同")
+        raise RuntimeError(f"{path} already exists with different contents")
     path.write_text(m.to_json())
     return m
 
@@ -62,7 +63,7 @@ def read_manifest(version: str, root: Path = DEFAULT_ROOT) -> Manifest:
 
 
 def load(version: str, root: Path = DEFAULT_ROOT) -> list[Episode]:
-    """按版本号加载轨迹，并校验每条轨迹的内容哈希。"""
+    """Load episodes by dataset version and verify each episode's content hash."""
     m = read_manifest(version, root)
     ids = sorted(m.episodes)
     con = connect(Path(m.source))
@@ -74,8 +75,8 @@ def load(version: str, root: Path = DEFAULT_ROOT) -> list[Episode]:
     got = {eid: raw for eid, raw in rows}
     missing = [i for i in ids if i not in got]
     if missing:
-        raise RuntimeError(f"数据集 {version} 缺少 {len(missing)} 条轨迹，如 {missing[0]}")
+        raise RuntimeError(f"Dataset {version} is missing {len(missing)} episodes, e.g. {missing[0]}")
     changed = [i for i in ids if content_hash(got[i]) != m.episodes[i]]
     if changed:
-        raise RuntimeError(f"数据集 {version} 有 {len(changed)} 条轨迹内容被改动，如 {changed[0]}")
+        raise RuntimeError(f"Dataset {version} has {len(changed)} modified episodes, e.g. {changed[0]}")
     return [Episode.model_validate_json(got[i]) for i in ids]

@@ -1,8 +1,9 @@
-"""工单与审批：工单列表（分页、多条件筛选、批量操作）、工单详情（自动补全指派、状态流转、评论），审批单的同意和驳回；
-另有 Canvas 工单统计图、iframe 里的知识库、封闭 Shadow DOM 的值班设置，供跨页面任务使用。
+"""Tickets & Approvals: ticket list (pagination, multi-filter, bulk actions), ticket detail
+(autocomplete assignment, status transitions, comments), and approval decisions; plus a Canvas
+ticket statistics chart, an iframe knowledge base, and closed Shadow DOM on-call settings.
 
-启动：uvicorn helpdesk.app:create_app --factory
-环境变量：DATABASE_URL、RESET_TOKEN；REDIS_URL 可选，本应用不使用 Redis。
+Run: uvicorn helpdesk.app:create_app --factory
+Env: DATABASE_URL, RESET_TOKEN; REDIS_URL is optional and unused by this app.
 """
 
 import hmac
@@ -24,31 +25,31 @@ from helpdesk.fixture import AGENTS, CATEGORIES, CURRENT_USER
 from helpdesk.schema import approvals, comments, daily_stats, duty, kb_articles, prefs, tickets
 
 PAGE_SIZE = 10
-STATUS = {"open": "待处理", "in_progress": "处理中", "resolved": "已解决", "closed": "已关闭"}
-PRIORITY = {"low": "低", "normal": "普通", "high": "高", "urgent": "紧急"}
-KIND = {"leave": "请假", "expense": "报销", "purchase": "采购"}
-DECISION = {"pending": "待审批", "approved": "已同意", "rejected": "已驳回"}
+STATUS = {"open": "Open", "in_progress": "In Progress", "resolved": "Resolved", "closed": "Closed"}
+PRIORITY = {"low": "Low", "normal": "Normal", "high": "High", "urgent": "Urgent"}
+KIND = {"leave": "Leave", "expense": "Expense", "purchase": "Purchase"}
+DECISION = {"pending": "Pending", "approved": "Approved", "rejected": "Rejected"}
 MESSAGES = {
-    "created": "工单已创建",
-    "assigned": "已指派处理人",
-    "priority": "优先级已更新",
-    "status": "工单状态已更新",
-    "commented": "评论已发布",
-    "bulk": "批量操作已完成",
-    "decided": "审批已提交",
-    "saved": "值班设置已保存",
-    "kb": "文章已更新",
-    "kb_created": "文章已创建",
+    "created": "Ticket created",
+    "assigned": "Assignee updated",
+    "priority": "Priority updated",
+    "status": "Ticket status updated",
+    "commented": "Comment posted",
+    "bulk": "Bulk action completed",
+    "decided": "Decision submitted",
+    "saved": "On-call settings saved",
+    "kb": "Article updated",
+    "kb_created": "Article created",
 }
-WEEKDAYS = "一二三四五六日"
-SWITCHES = {"auto_assign": "自动指派", "sms_remind": "短信提醒"}
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+SWITCHES = {"auto_assign": "Auto-assign", "sms_remind": "SMS alerts"}
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.globals.update(
     STATUS=STATUS, PRIORITY=PRIORITY, KIND=KIND, DECISION=DECISION, AGENTS=AGENTS, USER=CURRENT_USER
 )
 templates.env.filters["no"] = lambda i: f"T-{1000 + i}"
-templates.env.filters["cn_day"] = lambda d: f"{int(d[5:7])} 月 {int(d[8:10])} 日"
+templates.env.filters["fmt_day"] = lambda d: datetime.strptime(d, "%Y-%m-%d").strftime("%b %d").replace(" 0", " ")
 
 
 def create_app(db: Engine | None = None, reset_token: str | None = None) -> FastAPI:
@@ -71,7 +72,7 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
     def get_ticket(conn, ticket_id: int):
         row = conn.execute(select(tickets).where(tickets.c.id == ticket_id)).mappings().first()
         if row is None:
-            raise HTTPException(404, "工单不存在")
+            raise HTTPException(404, "Ticket not found")
         return row
 
     @app.exception_handler(StarletteHTTPException)
@@ -144,9 +145,9 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
     ):
         title, requester = title.strip(), requester.strip()
         if not title or not requester:
-            raise HTTPException(400, "请填写标题和提交人")
+            raise HTTPException(400, "Please enter both title and requester")
         if category not in CATEGORIES or priority not in PRIORITY:
-            raise HTTPException(400, "分类或优先级不合法")
+            raise HTTPException(400, "Invalid category or priority")
         t = now()
         with engine.begin() as conn:
             r = conn.execute(
@@ -179,17 +180,17 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
     @app.post("/tickets/{ticket_id}/assign")
     def assign(ticket_id: int, assignee: str = Form("")):
         if assignee not in AGENTS:
-            raise HTTPException(400, "请从候选列表中选择处理人")
+            raise HTTPException(400, "Please select an assignee from the suggestions")
         with engine.begin() as conn:
             if get_ticket(conn, ticket_id)["status"] == "closed":
-                raise HTTPException(400, "已关闭的工单不能指派")
+                raise HTTPException(400, "Closed tickets cannot be assigned")
             conn.execute(update(tickets).where(tickets.c.id == ticket_id).values(assignee=assignee, updated_at=now()))
         return back(f"/tickets/{ticket_id}", "assigned")
 
     @app.post("/tickets/{ticket_id}/priority")
     def set_priority(ticket_id: int, priority: str = Form("")):
         if priority not in PRIORITY:
-            raise HTTPException(400, "优先级不合法")
+            raise HTTPException(400, "Invalid priority")
         with engine.begin() as conn:
             get_ticket(conn, ticket_id)
             conn.execute(update(tickets).where(tickets.c.id == ticket_id).values(priority=priority, updated_at=now()))
@@ -202,25 +203,25 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
             cur = t["status"]
             if action == "start" and cur == "open":
                 if not t["assignee"]:
-                    raise HTTPException(400, "请先指派处理人")
+                    raise HTTPException(400, "Please assign an agent first")
                 values = {"status": "in_progress"}
             elif action == "resolve" and cur in ("open", "in_progress"):
                 if not resolution.strip():
-                    raise HTTPException(400, "请填写解决说明")
+                    raise HTTPException(400, "Please enter resolution notes")
                 values = {"status": "resolved", "resolution": resolution.strip()}
             elif action == "close" and cur != "closed":
                 values = {"status": "closed"}
             elif action == "reopen" and cur in ("resolved", "closed"):
                 values = {"status": "open", "resolution": ""}
             else:
-                raise HTTPException(400, f"当前状态（{STATUS[cur]}）不能执行这个操作")
+                raise HTTPException(400, f"Action not allowed in current status ({STATUS[cur]})")
             conn.execute(update(tickets).where(tickets.c.id == ticket_id).values(**values, updated_at=now()))
         return back(f"/tickets/{ticket_id}", "status")
 
     @app.post("/tickets/{ticket_id}/comments")
     def add_comment(ticket_id: int, body: str = Form(""), internal: str = Form("0")):
         if not body.strip():
-            raise HTTPException(400, "评论内容不能为空")
+            raise HTTPException(400, "Comment cannot be empty")
         with engine.begin() as conn:
             get_ticket(conn, ticket_id)
             conn.execute(
@@ -241,18 +242,18 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
         ids = [int(i) for i in form.getlist("ids") if str(i).isdigit()]
         action, assignee = form.get("action", ""), form.get("assignee", "")
         if not ids:
-            raise HTTPException(400, "请先勾选工单")
+            raise HTTPException(400, "Please select at least one ticket")
         with engine.begin() as conn:
             if action == "assign":
                 if assignee not in AGENTS:
-                    raise HTTPException(400, "请选择处理人")
+                    raise HTTPException(400, "Please select an assignee")
                 stmt = update(tickets).where(tickets.c.id.in_(ids), tickets.c.status != "closed")
                 conn.execute(stmt.values(assignee=assignee, updated_at=now()))
             elif action == "close":
                 stmt = update(tickets).where(tickets.c.id.in_(ids), tickets.c.status != "closed")
                 conn.execute(stmt.values(status="closed", updated_at=now()))
             else:
-                raise HTTPException(400, "请选择批量操作")
+                raise HTTPException(400, "Please select a bulk action")
         ret = str(form.get("back", "/tickets"))
         return back(ret if ret.startswith("/tickets") else "/tickets", "bulk")
 
@@ -272,21 +273,21 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
         with engine.connect() as conn:
             a = conn.execute(select(approvals).where(approvals.c.id == approval_id)).mappings().first()
         if a is None:
-            raise HTTPException(404, "审批单不存在")
+            raise HTTPException(404, "Approval request not found")
         return render(request, "approval.html", a=a)
 
     @app.post("/approvals/{approval_id}/decide")
     def decide(approval_id: int, decision: str = Form(""), comment: str = Form("")):
         if decision not in ("approved", "rejected"):
-            raise HTTPException(400, "审批结果不合法")
+            raise HTTPException(400, "Invalid decision")
         if decision == "rejected" and not comment.strip():
-            raise HTTPException(400, "驳回时请填写原因")
+            raise HTTPException(400, "Please provide a reason when rejecting")
         with engine.begin() as conn:
             a = conn.execute(select(approvals).where(approvals.c.id == approval_id)).mappings().first()
             if a is None:
-                raise HTTPException(404, "审批单不存在")
+                raise HTTPException(404, "Approval request not found")
             if a["status"] != "pending":
-                raise HTTPException(400, "这张审批单已经处理过")
+                raise HTTPException(400, "This approval request has already been decided")
             conn.execute(
                 update(approvals)
                 .where(approvals.c.id == approval_id)
@@ -312,7 +313,7 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
                 select(daily_stats.c.category, daily_stats.c.count).where(daily_stats.c.day == day)
             ).all()
         if not rows:
-            raise HTTPException(404, "没有这一天的统计数据")
+            raise HTTPException(404, "No statistics available for this date")
         by = dict(rows)
         rows = [(c, by.get(c, 0)) for c in CATEGORIES]
         return render(request, "stats_day.html", day=day, rows=rows, total=sum(by.values()))
@@ -336,14 +337,14 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
         with engine.connect() as conn:
             a = conn.execute(select(kb_articles).where(kb_articles.c.id == article_id)).mappings().first()
         if a is None:
-            raise HTTPException(404, "文章不存在")
+            raise HTTPException(404, "Article not found")
         return render(request, "kb_view.html", a=a)
 
     @app.post("/kb/frame")
     def kb_create(title: str = Form(""), body: str = Form(""), publish: str = Form("")):
         title = title.strip()
         if not title:
-            raise HTTPException(400, "请填写标题")
+            raise HTTPException(400, "Please enter a title")
         with engine.begin() as conn:
             conn.execute(
                 insert(kb_articles).values(
@@ -360,7 +361,7 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
         with engine.begin() as conn:
             a = conn.execute(select(kb_articles).where(kb_articles.c.id == article_id)).mappings().first()
             if a is None:
-                raise HTTPException(404, "文章不存在")
+                raise HTTPException(404, "Article not found")
             status = "draft" if a["status"] == "published" else "published"
             conn.execute(
                 update(kb_articles).where(kb_articles.c.id == article_id).values(status=status, updated_at=now())
@@ -381,7 +382,7 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
             for i in range(1, 8):
                 who = str(form.get(f"day{i}", ""))
                 if who not in AGENTS:
-                    raise HTTPException(400, f"周{WEEKDAYS[i - 1]}的值班人不合法")
+                    raise HTTPException(400, f"Invalid on-call agent for {WEEKDAYS[i - 1]}")
                 conn.execute(update(duty).where(duty.c.weekday == i).values(agent=who))
             for k in SWITCHES:
                 v = "on" if form.get(k) == "on" else "off"
@@ -396,7 +397,7 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
         try:
             frozen["now"] = datetime.fromisoformat(now) if now else None
         except ValueError as e:
-            raise HTTPException(400, "now 须为 ISO 8601 时间") from e
+            raise HTTPException(400, "now must be an ISO 8601 timestamp") from e
         return {"ok": True}
 
     @app.get("/__health")

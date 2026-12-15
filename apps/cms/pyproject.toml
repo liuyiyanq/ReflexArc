@@ -1,7 +1,7 @@
 [project]
 name = "cms"
 version = "0.1.0"
-description = "ReflexArc 自建测试应用：内容管理（iframe 富文本编辑器、封闭 Shadow DOM 组件）"
+description = "ReflexArc custom test app: Content Management (iframe rich-text editor, closed Shadow DOM components)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.163.1",

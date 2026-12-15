@@ -1,4 +1,4 @@
-"""数据库表结构。类型只用 MySQL 和 SQLite 都支持的，方便单测用 SQLite。"""
+"""Database schema. Uses only column types supported by both MySQL and SQLite so unit tests can use SQLite."""
 
 from sqlalchemy import Column, Date, DateTime, Integer, MetaData, Numeric, String, Table
 
@@ -11,7 +11,7 @@ monthly = Table(
     Column("revenue", Numeric(12, 2), nullable=False),
     Column("orders", Integer, nullable=False),
     Column("refunds", Integer, nullable=False),
-    # 1 表示被人工标记为异常月份
+    # 1 indicates a month manually marked as an anomaly
     Column("anomaly", Integer, nullable=False),
 )
 
@@ -29,7 +29,7 @@ regions = Table(
     metadata,
     Column("name", String(16), primary_key=True),
     Column("revenue", Numeric(12, 2), nullable=False),
-    # 1 表示重点区域
+    # 1 indicates a key region
     Column("key_region", Integer, nullable=False),
 )
 

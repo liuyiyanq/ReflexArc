@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}区域分布{% endblock %}
+{% block title %}Regional Revenue{% endblock %}
 {% block content %}
-<p class="hint">点击扇区选中区域，再点击右侧按钮设置或取消重点区域。★ 表示重点区域。</p>
-<canvas id="chart" width="1000" height="460" aria-label="区域收入饼图"></canvas>
+<p class="hint">Click a slice to select a region, then click the button on the right to set or remove it as a key region. ★ indicates a key region.</p>
+<canvas id="chart" width="1000" height="460" aria-label="Regional Revenue Pie Chart"></canvas>
 {% endblock %}
 {% block script %}<script>Charts.regionPie(document.getElementById('chart'), {{ chart | safe }});</script>{% endblock %}

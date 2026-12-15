@@ -1,1 +1,1 @@
-"""verl 集成与奖励函数。"""
+"""verl integration and reward functions."""

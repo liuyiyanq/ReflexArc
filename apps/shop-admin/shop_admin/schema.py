@@ -1,4 +1,4 @@
-"""数据库表结构。类型只用 MySQL 和 SQLite 都支持的，方便单测用 SQLite。"""
+"""Database schema. Uses only types supported by both MySQL and SQLite so unit tests can run on SQLite."""
 
 from sqlalchemy import Column, DateTime, Integer, MetaData, Numeric, String, Table
 
@@ -13,7 +13,7 @@ products = Table(
     Column("category", String(32), nullable=False),
     Column("price", Numeric(10, 2), nullable=False),
     Column("stock", Integer, nullable=False),
-    # on：上架，off：下架
+    # on: listed, off: unlisted
     Column("status", String(8), nullable=False),
     Column("created_at", DateTime, nullable=False),
 )
@@ -26,7 +26,7 @@ orders = Table(
     Column("customer", String(32), nullable=False),
     Column("phone", String(20), nullable=False),
     Column("address", String(128), nullable=False),
-    # paid：待发货，shipped：已发货，completed：已完成，cancelled：已取消
+    # paid: to ship, shipped: shipped, completed: completed, cancelled: cancelled
     Column("status", String(16), nullable=False),
     Column("total", Numeric(10, 2), nullable=False),
     Column("created_at", DateTime, nullable=False),
@@ -55,7 +55,7 @@ refunds = Table(
     Column("amount", Numeric(10, 2), nullable=False),
     Column("reason", String(32), nullable=False),
     Column("note", String(255), nullable=False),
-    # pending：待审核，approved：已同意，rejected：已拒绝
+    # pending: pending review, approved: approved, rejected: rejected
     Column("status", String(16), nullable=False),
     Column("created_at", DateTime, nullable=False),
     Column("reviewed_at", DateTime, nullable=True),
@@ -70,7 +70,7 @@ order_notes = Table(
     Column("created_at", DateTime, nullable=False),
 )
 
-# 模板 schema 里附带的 Redis fixture：envd 重置 Redis 时按它回填，应用本身不读
+# Redis fixture bundled in the template schema: envd replays it on Redis reset; the app itself does not read it.
 redis_seed = Table(
     "_redis_seed",
     metadata,

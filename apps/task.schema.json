@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/liuyiyanq/ReflexArc/apps/task.schema.json",
-  "title": "ReflexArc 任务定义",
-  "description": "apps/<app>/tasks/*.yaml 的格式：每个文件是一个任务列表。字段含义见 envd/internal/verify/task.go。",
+  "title": "ReflexArc task definitions",
+  "description": "Each apps/<app>/tasks/*.yaml file contains a list of tasks. See envd/internal/verify/task.go for field definitions.",
   "type": "array",
   "items": {"$ref": "#/$defs/task"},
   "$defs": {

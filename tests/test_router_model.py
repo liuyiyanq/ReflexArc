@@ -35,10 +35,10 @@ def test_cross_fit_learns_canvas_signal() -> None:
         canvas = i % 2 == 0
         tid = f"app.t.{i}"
         tasks[tid] = TaskSpec(
-            id=tid, app="a", fixture="f", instruction=("看图" if canvas else "填表") + str(i), max_turns=4
+            id=tid, app="a", fixture="f", instruction=("view chart" if canvas else "fill form") + str(i), max_turns=4
         )
         eps.append(make(tid, canvas, success=not canvas))
-    eps.append(make("app.t.0", True, False, executor="vision"))  # 第一回合不是快执行器，不进样本
+    eps.append(make("app.t.0", True, False, executor="vision"))  # first turn is not a fast executor; excluded
     samples = samples_from(eps, tasks)
     assert len(samples) == 20
     scores, auc = cross_fit(samples)
@@ -52,7 +52,7 @@ def test_fit_predict_ignores_target_labels() -> None:
         canvas = i % 2 == 0
         tid = f"app.t.{i}"
         tasks[tid] = TaskSpec(
-            id=tid, app="a", fixture="f", instruction=("看图" if canvas else "填表") + str(i), max_turns=4
+            id=tid, app="a", fixture="f", instruction=("view chart" if canvas else "fill form") + str(i), max_turns=4
         )
         (train if i < 16 else targets).append(make(tid, canvas, success=not canvas if i < 16 else canvas))
     scores = fit_predict(samples_from(train, tasks), samples_from(targets, tasks))
@@ -62,8 +62,8 @@ def test_fit_predict_ignores_target_labels() -> None:
 
 def test_scored_router_first_dispatch() -> None:
     cards = [ExecutorCard(name="jev", description=""), ExecutorCard(name="vision", description="")]
-    router = ScoredRouter(scores={"填表": 0.8, "看图": 0.2}, tau=0.5)
-    for instruction, want in [("填表", "jev"), ("看图", "vision"), ("没见过", "vision")]:
+    router = ScoredRouter(scores={"fill form": 0.8, "view chart": 0.2}, tau=0.5)
+    for instruction, want in [("fill form", "jev"), ("view chart", "vision"), ("unseen", "vision")]:
         ctx = PlannerContext(cards=cards, instruction=instruction)
         d = asyncio.run(router.decide(ctx, pb.Observation(), None))
         assert json.loads(d.text)["executor"] == want

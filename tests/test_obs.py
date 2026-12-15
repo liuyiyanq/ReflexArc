@@ -22,7 +22,7 @@ def test_log_records_carry_episode_id(caplog) -> None:
     async def both():
         return await asyncio.gather(episode("ep-a"), episode("ep-b"))
 
-    assert sorted(asyncio.run(both())) == ["ep-a", "ep-b"], "并发的轨迹各自带自己的 episode_id"
+    assert sorted(asyncio.run(both())) == ["ep-a", "ep-b"], "concurrent episodes each carry their own episode_id"
 
 
 class Done:

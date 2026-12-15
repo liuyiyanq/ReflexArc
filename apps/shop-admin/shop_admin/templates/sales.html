@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}销量统计{% endblock %}
+{% block title %}Sales{% endblock %}
 {% block content %}
 <section class="panel chart-panel">
-  <h2>近 14 天每日订单数</h2>
-  <p class="hint">点击柱子查看当天的订单明细。</p>
+  <h2>Daily Orders (Last 14 Days)</h2>
+  <p class="hint">Click a bar to view order details for that day.</p>
   <canvas id="sales-chart" width="860" height="320" data-series='{{ series | tojson }}' data-link="/sales/"></canvas>
 </section>
 {% endblock %}

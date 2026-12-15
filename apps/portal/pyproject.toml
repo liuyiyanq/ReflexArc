@@ -1,7 +1,7 @@
 [project]
 name = "portal"
 version = "0.1.0"
-description = "ReflexArc 自建测试应用：企业门户（预订网格、通讯录、iframe 公告、Canvas 图表、封闭 Shadow DOM 设置）"
+description = "ReflexArc custom test app: Enterprise Portal (booking grid, directory, iframe notices, Canvas chart, closed Shadow DOM settings)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.163.1",

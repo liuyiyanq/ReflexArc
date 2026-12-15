@@ -1,4 +1,4 @@
-"""数据库表结构。类型只用 MySQL 和 SQLite 都支持的，方便单测用 SQLite。"""
+"""Database schema. Uses only types supported by both MySQL and SQLite so unit tests can run on SQLite."""
 
 from sqlalchemy import Column, DateTime, Integer, MetaData, String, Table, Text
 
@@ -48,7 +48,7 @@ visits = Table(
     Column("pv", Integer, nullable=False),
 )
 
-# 当前用户的通知设置和个人资料，键值对
+# Current user's notification settings and profile data (key-value pairs)
 prefs = Table(
     "prefs",
     metadata,

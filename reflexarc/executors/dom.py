@@ -1,11 +1,11 @@
-"""DOM 执行器（已废弃）：自研的“操作 + 控件编号”执行器，动作空间与 Jev 相同。
+"""DOM executor (deprecated): custom "op + control index" executor with the same action space as Jev.
 
-已废弃：快执行器统一用 jev（reflexarc/executors/jev.py），训练和评测都不再使用本执行器。
-代码保留，只在 Jev 不可用时临时兜底，不要在新的采集、基线或训练里引用。
+Deprecated: jev (reflexarc/executors/jev.py) is the standard fast executor; no longer used in training or eval.
+Kept only as a temporary fallback when Jev is unavailable; do not use in new data collection, baselines, or training.
 
-每一步读取页面可见文本和带编号的可交互控件列表（不传截图），模型只输出一个 JSON 动作
-（click / type / select / check / uncheck / done），执行后进入下一步，直到 done 或达到步数上限。
-通过 cdp_url 直连沙箱浏览器，操作的是 envd 观测的同一个页面。
+At each step, reads visible page text and a numbered list of interactive controls (no screenshot),
+and the model outputs one JSON action (click / type / select / check / uncheck / done) until done or step_limit.
+Connects directly to the sandbox browser via cdp_url, operating on the same page observed by envd.
 """
 
 import json
@@ -21,20 +21,26 @@ from reflexarc.executors.gateway import Gateway
 from reflexarc.executors.page import SNAPSHOT_JS, act
 from reflexarc.rollout.env_client import EnvHandle
 
-SYSTEM = """你是一个网页操作执行器。每一步你会看到页面的可见文本和带编号的可交互控件列表，输出下一步的一个动作。
-只输出一行 JSON，不要输出其他内容。可用动作：
+SYSTEM = """You are a web action executor. At each step, you will see the page's visible text and a numbered list of \
+interactive controls; output one action for the next step.
+Output only a single line of JSON, with no other text. Available actions:
 {"op":"click","index":n}
-{"op":"type","index":n,"text":"要输入的文字"}      （会先清空输入框）
-{"op":"select","index":n,"text":"选项文字"}
+{"op":"type","index":n,"text":"text to enter"}      (clears the input first)
+{"op":"select","index":n,"text":"option text"}
 {"op":"check","index":n} / {"op":"uncheck","index":n}
-{"op":"done","answer":"子目标完成后的简短结论；子目标要求读取信息时写出读到的内容"}
-规则：一次只做一个动作；动作完成后会给你新的页面状态；确认子目标已经完成后再输出 done；
-如果子目标无法完成，输出 done 并在 answer 里说明原因。"""
+{"op":"done","answer":"brief summary after completing the subgoal; \
+if the subgoal asks to read information, include the retrieved content"}
+Rules: perform only one action at a time; you will receive the updated page state after each action; \
+output done only after confirming the subgoal is complete;
+if the subgoal cannot be completed, output done and explain why in answer."""
 
 CARD = ExecutorCard(
     name="dom",
-    description="读页面文字和带编号的控件列表，按编号点击、输入、选择；快且便宜，适合常规表单、表格、弹窗",
-    weak_on=("iframe 内的控件", "Canvas 图表", "Shadow DOM 组件"),
+    description=(
+        "Reads page text and numbered controls to click, type, and select by index; "
+        "fast and cheap, well suited for standard forms, tables, and modals"
+    ),
+    weak_on=("controls inside iframes", "Canvas charts", "Shadow DOM components"),
     est_step_latency_s=1.5,
     est_step_cost_usd=0.0001,
 )
@@ -55,7 +61,7 @@ class DomExecutor:
                 page = browser.contexts[0].pages[0]
                 return await self._loop(page, req)
             finally:
-                # 只断开 CDP 连接，浏览器属于 envd
+                # Disconnect CDP only; the browser is owned by envd
                 await browser.close()
 
     async def _loop(self, page: Page, req: ExecRequest) -> ExecResult:
@@ -75,7 +81,7 @@ class DomExecutor:
             cost = add_cost(cost, r.cost())
             action = parse_action(r.text)
             if action is None:
-                history.append(f"{len(history) + 1}. 输出无法解析：{r.text[:80]}")
+                history.append(f"{len(history) + 1}. Unparseable output: {r.text[:80]}")
                 steps.append(PrimitiveStep(action="invalid", ok=False, error=r.text[:200], latency_s=r.latency_s))
                 continue
             if action.get("op") == "done":
@@ -92,15 +98,18 @@ class DomExecutor:
                     error=err,
                 )
             )
-            history.append(f"{len(history) + 1}. {json.dumps(action, ensure_ascii=False)} -> {err or '成功'}")
-        return ExecResult(status="step_limit", message=f"{req.max_steps} 步内没有完成", steps=steps, cost=cost)
+            history.append(f"{len(history) + 1}. {json.dumps(action, ensure_ascii=False)} -> {err or 'ok'}")
+        return ExecResult(
+            status="step_limit", message=f"Not completed within {req.max_steps} steps", steps=steps, cost=cost
+        )
 
 
 def render(subgoal: str, history: list[str], snap: dict[str, Any]) -> str:
     elements = "\n".join(json.dumps(e, ensure_ascii=False) for e in snap["elements"])
     return (
-        f"子目标：{subgoal}\n\n已执行的动作：\n{chr(10).join(history) or '（无）'}\n\n"
-        f"当前页面：{snap['title']}（{snap['url']}）\n页面文本：\n{snap['text']}\n\n可交互控件：\n{elements}"
+        f"Subgoal: {subgoal}\n\nActions taken:\n{chr(10).join(history) or '(none)'}\n\n"
+        f"Current page: {snap['title']} ({snap['url']})\n"
+        f"Page text:\n{snap['text']}\n\nInteractive controls:\n{elements}"
     )
 
 

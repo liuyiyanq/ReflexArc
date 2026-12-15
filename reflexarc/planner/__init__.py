@@ -1,1 +1,1 @@
-"""Planner 的 prompt 构造与动作解析。"""
+"""Planner prompt construction and action parsing."""

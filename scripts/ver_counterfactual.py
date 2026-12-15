@@ -1,10 +1,12 @@
-"""VER-03：从 Verifier 样本集生成反事实负样本，供训练时加进训练集（TrainConfig.augment）。
+"""VER-03: generate counterfactual negative samples from a Verifier sample set for training (TrainConfig.augment).
 
   uv run python scripts/ver_counterfactual.py runs/ver02/samples.jsonl \
       --shots runs/ver01-jev/teacher runs/ver01-jev/rule --out runs/ver03-cf
 
-候选是执行器自报完成且确实完成的样本：整任务派发的全部取，其余随机补足 --n 条。
-文本模型改写子目标，teacher 看截图复核，只保留 teacher 判“否”的。验证集任务的样本在训练时会被过滤掉，这里不区分。
+Candidates are samples where the executor claimed_done and actually succeeded: all whole-task dispatches are
+kept, and the rest are randomly sampled up to --n total. A text model rewrites the subgoal, the teacher
+reviews the screenshots, and only samples judged "no" by the teacher are kept. Validation-task samples are
+filtered out during training, so no split filtering is applied here.
 """
 
 import argparse
@@ -55,12 +57,12 @@ async def main() -> None:
                 r = await gw.chat(args.rewrite_role, rewrite_prompt(s), max_tokens=400)
                 cf = parse_rewrite(r.text, s)
                 if cf is None:
-                    stats["改写跳过"] += 1
+                    stats["rewrite_skipped"] += 1
                     return None
                 root = next(p for p in roots if screenshot_path(p, cf.after_ref).exists())
                 verdict = parse_teacher((await gw.chat("teacher", teacher_prompt(cf, root), max_tokens=5)).text)
-            except Exception as e:  # 单条失败不影响整批
-                stats[f"调用失败:{type(e).__name__}"] += 1
+            except Exception as e:  # single-item failure should not abort the batch
+                stats[f"call_failed:{type(e).__name__}"] += 1
                 return None
             stats[f"teacher={verdict}"] += 1
             if verdict != 0:

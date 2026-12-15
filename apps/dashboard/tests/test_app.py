@@ -53,23 +53,23 @@ def test_pages_render_chart_data(client) -> None:
     day = chart_data(client.get("/month/2026-01").text)
     assert len(day["days"]) == 31 and day["notes"] == ["2026-01-01"]
     pie = chart_data(client.get("/regions").text)
-    assert pie[0]["name"] == "华东" and pie[0]["key"] == 1 and round(sum(p["share"] for p in pie)) == 100
+    assert pie[0]["name"] == "East" and pie[0]["key"] == 1 and round(sum(p["share"] for p in pie)) == 100
     rules = chart_data(client.get("/alerts").text)
-    assert [r["step"] for r in rules if r["name"] == "日收入下限"] == [100]
+    assert [r["step"] for r in rules if r["name"] == "Daily Revenue Floor"] == [100]
     assert client.get("/month/2024-01").status_code == 404
 
 
 def test_writes(client, db) -> None:
-    assert "已标记为异常月份" in client.post("/month/2025-11/anomaly", data={"value": 1}).text
+    assert "Marked as anomaly month" in client.post("/month/2025-11/anomaly", data={"value": 1}).text
     assert one(db, select(monthly.c.anomaly).where(monthly.c.month == "2025-11"))[0] == 1
-    client.post("/annotations", data={"day": "2026-01-15", "content": "春节促销"})
+    client.post("/annotations", data={"day": "2026-01-15", "content": "Spring Festival Sale"})
     row = one(db, select(annotations.c.content, annotations.c.created_at).where(annotations.c.day == "2026-01-15"))
-    assert row[0] == "春节促销" and row[1].isoformat() == "2026-03-31T18:00:00"
+    assert row[0] == "Spring Festival Sale" and row[1].isoformat() == "2026-03-31T18:00:00"
     assert client.post("/annotations", data={"day": "2027-01-01", "content": "x"}).status_code == 404
-    note_id = one(db, select(annotations.c.id).where(annotations.c.content == "元旦"))[0]
-    assert "标注已删除" in client.post(f"/annotations/{note_id}/delete").text
-    client.post("/regions/华南/key", data={"value": 1})
-    assert one(db, select(regions.c.key_region).where(regions.c.name == "华南"))[0] == 1
+    note_id = one(db, select(annotations.c.id).where(annotations.c.content == "New Year"))[0]
+    assert "Annotation deleted" in client.post(f"/annotations/{note_id}/delete").text
+    client.post("/regions/South/key", data={"value": 1})
+    assert one(db, select(regions.c.key_region).where(regions.c.name == "South"))[0] == 1
     client.post("/alerts/2", data={"enabled": 1})
     client.post("/alerts/3", data={"delta": 1})
     client.post("/alerts/1", data={"delta": -1})
@@ -87,4 +87,4 @@ def test_reset_token(db) -> None:
 def test_report(client) -> None:
     html = client.get("/report").text
     assert html.count("<tr>") == 1 + 12 + 1 + 6
-    assert "<td>2025-08</td>" in html and "异常" in html and "<td>华东</td>" in html
+    assert "<td>2025-08</td>" in html and "Anomaly" in html and "<td>East</td>" in html

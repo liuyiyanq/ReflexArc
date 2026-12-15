@@ -1,9 +1,10 @@
-"""Verifier 训练（VER-03）：LoRA 微调 + 类别加权 + 重点负样本上采样 + 温度缩放校准。
+"""Verifier training (VER-03): LoRA fine-tuning + class weighting + hard-negative upsampling + temperature scaling.
 
   uv run --extra train python -m reflexarc.verifier.train --config configs/verifier.tiny.yaml
 
-评估指标：准确率、误判完成率（真实未完成却判为完成的比例，代价最大）、ECE；
-并与“直接相信执行器自报 claimed_done”的结果对比。配置了 heldout 时，再用验证集上拟合的温度评估留出集。
+Metrics: accuracy, false-complete rate (fraction of incomplete calls predicted complete—the costliest error), and ECE,
+compared against blindly trusting the executor's `claimed_done`. When `heldout` is configured, evaluates the held-out
+set using the temperature fitted on validation.
 """
 
 import argparse
@@ -26,7 +27,7 @@ class TrainConfig:
     samples: str
     shots: list[str]
     out_dir: str
-    # 留出集样本（val / test 任务），只评估不训练；为空则不评估
+    # Held-out samples (val / test tasks) used for evaluation only; empty disables held-out eval
     heldout: str = ""
     lora_r: int = 16
     lora_alpha: int = 32
@@ -39,9 +40,10 @@ class TrainConfig:
     hard_negative_upsample: int = 3
     val_ratio: float = 0.2
     threshold: float = 0.5
-    # 提示词里是否带执行器自报文字；推理时必须和训练时一致
+    # Whether to include the executor's self-reported message in the prompt; must match between training and inference
     prompt_message: bool = True
-    # 只加进训练集的额外样本（如反事实负样本）；属于验证集任务的会被丢掉，验证集与不加时完全相同
+    # Extra samples added only to the training split (e.g., counterfactual negatives); samples from validation tasks
+    # are dropped so the validation set stays identical to the unaugmented run.
     augment: str = ""
     seed: int = 0
     device: str = "cpu"
@@ -50,7 +52,7 @@ class TrainConfig:
 
 
 def split_by_task(samples: list[VerifierSample], ratio: float, seed: int) -> tuple[list, list]:
-    """按任务划分，同一任务的样本只在一边，避免验证集里出现训练时见过的任务。"""
+    """Split by task_id so all samples from a task stay on one side and validation contains only unseen tasks."""
     tasks = sorted({s.task_id for s in samples})
     random.Random(seed).shuffle(tasks)
     val_tasks = set(tasks[: max(1, round(len(tasks) * ratio))])
@@ -81,7 +83,7 @@ def metrics(probs: list[float], labels: list[int], threshold: float) -> dict:
 
 
 def fit_temperature(logits: torch.Tensor, labels: torch.Tensor) -> float:
-    """在验证集上最小化 NLL 求温度 T，概率 = sigmoid(logit / T)。"""
+    """Fit temperature T by minimizing validation NLL so calibrated probability = sigmoid(logit / T)."""
     log_t = torch.zeros(1, requires_grad=True)
     opt = torch.optim.LBFGS([log_t], lr=0.1, max_iter=100)
     loss_fn = torch.nn.BCEWithLogitsLoss()
@@ -97,10 +99,11 @@ def fit_temperature(logits: torch.Tensor, labels: torch.Tensor) -> float:
 
 
 def eval_report(samples: list[VerifierSample], logits: torch.Tensor, temperature: float, threshold: float) -> dict:
-    """校准后的整体指标、按标签来源拆分、与直接信执行器的对比。
+    """Calibrated overall metrics, breakdown by label source, and comparison against trusting the executor.
 
-    另单列“执行器超步数但 teacher 判完成”的样本：B8 抽检里这一类的 teacher 标签最可疑，单独看 Verifier 是否认同。
-    留出集里这一类很少，主要看验证集上的数。
+    Also breaks out samples where the executor hit step_limit but the teacher labeled done: B8 spot checks
+    found these teacher labels the most suspect, so we track whether the Verifier agrees. They are rare in
+    heldout, so focus mainly on the validation numbers.
     """
     probs = [float(torch.sigmoid(x / temperature)) for x in logits]
 
@@ -144,7 +147,7 @@ def train(cfg: TrainConfig) -> dict:
     model = Verifier(cfg.base_model, cfg.lora_r, cfg.lora_alpha, dtype=dtype).to(cfg.device)
     collate = Collator(cfg.base_model, [Path(p) for p in cfg.shots], cfg.max_pixels, cfg.prompt_message)
 
-    # 重点负样本（执行器报完成而环境判定未完成）上采样；正负不均衡用 pos_weight 加权
+    # Upsample hard negatives (executor claimed done while env judged incomplete); use pos_weight for class balance
     pool = [s for s in train_set for _ in range(cfg.hard_negative_upsample if s.hard_negative else 1)]
     pos = sum(s.label for s in pool)
     pos_weight = torch.tensor([(len(pool) - pos) / max(1, pos)], device=cfg.device)
@@ -206,7 +209,7 @@ def main() -> None:
     report = train(cfg)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     if not math.isfinite(report["final_loss"]):
-        raise SystemExit("训练损失不是有限值")
+        raise SystemExit("Training loss is not finite")
 
 
 if __name__ == "__main__":

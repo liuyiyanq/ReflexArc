@@ -25,7 +25,7 @@ func (f fakeKV) Get(_ context.Context, key, field string) (string, bool, error) 
 
 type fakePage struct {
 	url      string
-	elements map[string]string // selector -> 文字
+	elements map[string]string // selector -> text
 }
 
 func (f fakePage) URL(context.Context) (string, error) { return f.url, nil }
@@ -37,13 +37,13 @@ func (f fakePage) Find(_ context.Context, selector, text string) (bool, error) {
 
 func TestEvaluate(t *testing.T) {
 	env := Env{
-		SQL: fakeSQL{rows: [][]string{{"MUG-BLUE", "破损", "25.00"}}},
+		SQL: fakeSQL{rows: [][]string{{"MUG-BLUE", "damaged", "25.00"}}},
 		KV:  fakeKV{"shop:settings/notify_email": "ops@example.com", "flag/": "1"},
 		Page: fakePage{
 			url:      "http://127.0.0.1:18001/orders/20260311-0042?tab=refund",
-			elements: map[string]string{".toast": "退款申请已提交"},
+			elements: map[string]string{".toast": "Refund request submitted"},
 		},
-		Answer: "本月退款总额是 12,846.50 元",
+		Answer: "Total refunds this month: $12,846.50",
 	}
 	tests := []struct {
 		name  string
@@ -51,27 +51,27 @@ func TestEvaluate(t *testing.T) {
 		env   *Env
 		want  bool
 	}{
-		{name: "sql 多列命中，DECIMAL 按数值比", check: Check{Type: TypeSQL, Query: "SELECT 1", Expect: []any{[]any{"MUG-BLUE", "破损", 25}}}, want: true},
-		{name: "sql 值不同", check: Check{Type: TypeSQL, Query: "SELECT 1", Expect: []any{[]any{"MUG-BLUE", "破碎", 25}}}, want: false},
-		{name: "sql 行数不同", check: Check{Type: TypeSQL, Query: "SELECT 1", Expect: []any{[]any{"a"}, []any{"b"}}}, want: false},
-		{name: "sql 标量命中", check: Check{Type: TypeSQL, Query: "SELECT 1", Expect: 1}, env: &Env{SQL: fakeSQL{rows: [][]string{{"1"}}}}, want: true},
-		{name: "sql 标量不中", check: Check{Type: TypeSQL, Query: "SELECT 1", Expect: 1}, env: &Env{SQL: fakeSQL{rows: [][]string{{"0"}}}}, want: false},
-		{name: "sql 出错算未通过", check: Check{Type: TypeSQL, Query: "SELECT 1", Expect: 1}, env: &Env{SQL: fakeSQL{err: errors.New("boom")}}, want: false},
-		{name: "redis 哈希字段命中", check: Check{Type: TypeRedis, Key: "shop:settings", Field: "notify_email", Expect: "ops@example.com"}, want: true},
-		{name: "redis 哈希字段不同", check: Check{Type: TypeRedis, Key: "shop:settings", Field: "notify_email", Expect: "x@example.com"}, want: false},
-		{name: "redis 字符串键按数值比", check: Check{Type: TypeRedis, Key: "flag", Expect: 1}, want: true},
-		{name: "redis 键不存在", check: Check{Type: TypeRedis, Key: "missing", Expect: "1"}, want: false},
-		{name: "url_match 命中", check: Check{Type: TypeURLMatch, Pattern: `^/orders/20260311-0042`}, want: true},
-		{name: "url_match 不中", check: Check{Type: TypeURLMatch, Pattern: `^/refunds`}, want: false},
-		{name: "dom 元素存在且文字包含", check: Check{Type: TypeDOM, Selector: ".toast", Text: "退款申请已提交"}, want: true},
-		{name: "dom 文字不符", check: Check{Type: TypeDOM, Selector: ".toast", Text: "设置已保存"}, want: false},
-		{name: "dom 要求不存在且确实不存在", check: Check{Type: TypeDOM, Selector: ".error", Absent: true}, want: true},
-		{name: "dom 要求不存在但存在", check: Check{Type: TypeDOM, Selector: ".toast", Absent: true}, want: false},
-		{name: "answer 按数值找到", check: Check{Type: TypeAnswer, Expect: 12846.5, Mode: "number"}, want: true},
-		{name: "answer 数值不对", check: Check{Type: TypeAnswer, Expect: 12846, Mode: "number"}, want: false},
-		{name: "answer 包含", check: Check{Type: TypeAnswer, Expect: "退款总额"}, want: true},
-		{name: "answer 精确不中", check: Check{Type: TypeAnswer, Expect: "12846.50", Mode: "exact"}, want: false},
-		{name: "缺少依赖算未通过", check: Check{Type: TypeSQL, Query: "SELECT 1", Expect: 1}, env: &Env{}, want: false},
+		{name: "sql multi-column match with numeric DECIMAL comparison", check: Check{Type: TypeSQL, Query: "SELECT 1", Expect: []any{[]any{"MUG-BLUE", "damaged", 25}}}, want: true},
+		{name: "sql value mismatch", check: Check{Type: TypeSQL, Query: "SELECT 1", Expect: []any{[]any{"MUG-BLUE", "broken", 25}}}, want: false},
+		{name: "sql row count mismatch", check: Check{Type: TypeSQL, Query: "SELECT 1", Expect: []any{[]any{"a"}, []any{"b"}}}, want: false},
+		{name: "sql scalar match", check: Check{Type: TypeSQL, Query: "SELECT 1", Expect: 1}, env: &Env{SQL: fakeSQL{rows: [][]string{{"1"}}}}, want: true},
+		{name: "sql scalar mismatch", check: Check{Type: TypeSQL, Query: "SELECT 1", Expect: 1}, env: &Env{SQL: fakeSQL{rows: [][]string{{"0"}}}}, want: false},
+		{name: "sql error counts as failure", check: Check{Type: TypeSQL, Query: "SELECT 1", Expect: 1}, env: &Env{SQL: fakeSQL{err: errors.New("boom")}}, want: false},
+		{name: "redis hash field match", check: Check{Type: TypeRedis, Key: "shop:settings", Field: "notify_email", Expect: "ops@example.com"}, want: true},
+		{name: "redis hash field mismatch", check: Check{Type: TypeRedis, Key: "shop:settings", Field: "notify_email", Expect: "x@example.com"}, want: false},
+		{name: "redis string key numeric match", check: Check{Type: TypeRedis, Key: "flag", Expect: 1}, want: true},
+		{name: "redis missing key", check: Check{Type: TypeRedis, Key: "missing", Expect: "1"}, want: false},
+		{name: "url_match hit", check: Check{Type: TypeURLMatch, Pattern: `^/orders/20260311-0042`}, want: true},
+		{name: "url_match miss", check: Check{Type: TypeURLMatch, Pattern: `^/refunds`}, want: false},
+		{name: "dom element present with matching text", check: Check{Type: TypeDOM, Selector: ".toast", Text: "Refund request submitted"}, want: true},
+		{name: "dom text mismatch", check: Check{Type: TypeDOM, Selector: ".toast", Text: "Settings saved"}, want: false},
+		{name: "dom absent expected and missing", check: Check{Type: TypeDOM, Selector: ".error", Absent: true}, want: true},
+		{name: "dom absent expected but present", check: Check{Type: TypeDOM, Selector: ".toast", Absent: true}, want: false},
+		{name: "answer numeric match", check: Check{Type: TypeAnswer, Expect: 12846.5, Mode: "number"}, want: true},
+		{name: "answer numeric mismatch", check: Check{Type: TypeAnswer, Expect: 12846, Mode: "number"}, want: false},
+		{name: "answer contains", check: Check{Type: TypeAnswer, Expect: "Total refunds"}, want: true},
+		{name: "answer exact mismatch", check: Check{Type: TypeAnswer, Expect: "12846.50", Mode: "exact"}, want: false},
+		{name: "missing backend counts as failure", check: Check{Type: TypeSQL, Query: "SELECT 1", Expect: 1}, env: &Env{}, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -99,7 +99,7 @@ func TestVerify(t *testing.T) {
 			{ID: "open_refunds", Check: Check{Type: TypeURLMatch, Pattern: "/refunds"}},
 		},
 	}
-	env := Env{Page: fakePage{url: "http://x/orders"}, Answer: "答案是 41"}
+	env := Env{Page: fakePage{url: "http://x/orders"}, Answer: "The answer is 41"}
 	ok, results := Verify(context.Background(), task, env)
 	assert.False(t, ok)
 	assert.Len(t, results, 2)
@@ -107,7 +107,7 @@ func TestVerify(t *testing.T) {
 	assert.False(t, results[1].Passed)
 	assert.Equal(t, int32(1), results[1].Index)
 
-	env.Answer = "答案是 42"
+	env.Answer = "The answer is 42"
 	ok, _ = Verify(context.Background(), task, env)
 	assert.True(t, ok)
 

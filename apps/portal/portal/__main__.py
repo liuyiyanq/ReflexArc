@@ -1,4 +1,4 @@
-"""命令行：生成模板 schema、计算数据哈希。
+"""CLI: build template schema and compute table data hashes.
 
 python -m portal build-template --server mysql+pymysql://root:pw@127.0.0.1:3306
 """
@@ -25,7 +25,7 @@ def main() -> None:
     args = ap.parse_args()
     if args.cmd == "build-template":
         if not re.fullmatch(r"tpl_[a-z0-9_]+", args.name):
-            raise SystemExit("模板名不合法")
+            raise SystemExit("Invalid template name")
         with create_engine(args.server).begin() as conn:
             conn.execute(text(f"CREATE DATABASE IF NOT EXISTS `{args.name}` CHARACTER SET utf8mb4"))
         engine = create_engine(f"{args.server.rstrip('/')}/{args.name}")

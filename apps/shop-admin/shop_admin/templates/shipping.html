@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}物流设置{% endblock %}
+{% block title %}Shipping{% endblock %}
 {% block content %}
 <form class="form" method="post" action="/shipping">
-  <div class="row"><span class="field-name">默认快递</span>
+  <div class="row"><span class="field-name">Default Carrier</span>
     <shop-select name="carrier" value="{{ s.carrier }}" options="{{ carriers | join('|') }}"></shop-select></div>
-  <div class="row"><span class="field-name">包邮门槛</span>
+  <div class="row"><span class="field-name">Free Shipping</span>
     <shop-select name="free_threshold" value="{{ s.free_threshold }}" options="{{ thresholds | join('|') }}"></shop-select></div>
   {% for k, label in switches.items() %}
   <div class="row"><span class="field-name">{{ label }}</span>
     <shop-switch name="{{ k }}" value="{{ s[k] }}"></shop-switch></div>
   {% endfor %}
-  <div class="form-actions"><button class="btn btn-primary" type="submit">保存设置</button></div>
+  <div class="form-actions"><button class="btn btn-primary" type="submit">Save Settings</button></div>
 </form>
 {% endblock %}
 {% block script %}<script src="/static/components.js"></script>{% endblock %}

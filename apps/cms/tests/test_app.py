@@ -29,43 +29,43 @@ def row(db, article_id):
 
 
 FORM = {
-    "title": "新标题",
-    "category": "教程",
-    "tags": "攻略, 厨具,攻略",
+    "title": "New Title",
+    "category": "Tutorials",
+    "tags": "guide, cookware,guide",
     "status": "published",
     "featured": "1",
-    "body": "<p>第一段</p><div>第二段</div><script>x</script><hr>",
+    "body": "<p>First paragraph</p><div>Second paragraph</div><script>x</script><hr>",
 }
 
 
 def test_list_and_edit_pages(client) -> None:
     html = client.get("/").text
-    assert html.count("<tr>") == 13 and "五一促销活动预告" in html
+    assert html.count("<tr>") == 13 and "May Day Sale Preview" in html
     assert client.get("/", params={"status": "draft"}).text.count("<tr>") == 6
     edit = client.get("/articles/2/edit").text
-    assert '<cms-tags name="tags" value="促销,节日">' in edit and 'src="/articles/2/body"' in edit
-    assert "满 200 减 30" in client.get("/articles/2/body").text
+    assert '<cms-tags name="tags" value="promo,holiday">' in edit and 'src="/articles/2/body"' in edit
+    assert "30 CNY off orders over 200 CNY" in client.get("/articles/2/body").text
     assert client.get("/articles/new/body").status_code == 200
     assert client.get("/articles/99/edit").status_code == 404
 
 
 def test_save_and_create(client, db) -> None:
-    assert "文章已保存" in client.post("/articles/3", data=FORM).text
+    assert "Article saved" in client.post("/articles/3", data=FORM).text
     r = row(db, 3)
     assert (r["title"], r["category"], r["tags"], r["status"], r["featured"]) == (
-        "新标题",
-        "教程",
-        "攻略,厨具",
+        "New Title",
+        "Tutorials",
+        "guide,cookware",
         "published",
         1,
     )
-    assert r["body"] == "<p>第一段</p><p>第二段</p>x<hr>"
+    assert r["body"] == "<p>First paragraph</p><p>Second paragraph</p>x<hr>"
     assert r["updated_at"].isoformat() == "2026-04-20T09:00:00"
-    assert client.post("/articles/3", data=FORM | {"category": "其他"}).status_code == 400
+    assert client.post("/articles/3", data=FORM | {"category": "Other"}).status_code == 400
     assert client.post("/articles/3", data=FORM | {"title": " "}).status_code == 400
-    assert "文章已创建" in client.post("/articles", data=FORM | {"status": "draft", "featured": "0"}).text
+    assert "Article created" in client.post("/articles", data=FORM | {"status": "draft", "featured": "0"}).text
     assert row(db, 13)["status"] == "draft"
-    assert "文章已删除" in client.post("/articles/13/delete").text
+    assert "Article deleted" in client.post("/articles/13/delete").text
     assert row(db, 13) is None
 
 
@@ -82,7 +82,7 @@ def test_clean_body(raw, want) -> None:
 
 
 def test_clean_tags() -> None:
-    assert clean_tags("新品，促销, 新品,,") == "新品,促销"
+    assert clean_tags("new\uff0cpromo, new,,") == "new,promo"
 
 
 def test_fixture_hash_stable() -> None:

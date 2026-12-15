@@ -1,4 +1,4 @@
-// 带 data-confirm 的表单提交前弹出页面内的确认框
+// Show an in-page confirmation modal before submitting forms with data-confirm
 (() => {
   const mask = document.getElementById('confirm-modal'), text = document.getElementById('confirm-text');
   let pending = null;

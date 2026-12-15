@@ -36,14 +36,14 @@ func newSite(t *testing.T) *httptest.Server {
 	mux.HandleFunc("/plain", page("plain.html"))
 	mux.HandleFunc("/inner", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = io.WriteString(w, "<button>提交审批</button>")
+		_, _ = io.WriteString(w, "<button>Submit Approval</button>")
 	})
 	mux.HandleFunc("/many", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		var b strings.Builder
-		b.WriteString("<title>很多按钮</title>")
+		b.WriteString("<title>Many Buttons</title>")
 		for i := 0; i < 600; i++ {
-			fmt.Fprintf(&b, "<button>第 %d 个操作按钮</button>", i)
+			fmt.Fprintf(&b, "<button>Action button %d</button>", i)
 		}
 		_, _ = io.WriteString(w, b.String())
 	})
@@ -72,21 +72,21 @@ func TestObserver_Observe(t *testing.T) {
 		wantAX       []string
 	}{
 		{
-			name:         "iframe、Canvas 和 Shadow DOM",
+			name:         "iframe, Canvas, and Shadow DOM",
 			path:         "/features",
-			wantTitle:    "特征测试页",
+			wantTitle:    "Feature Test Page",
 			wantFeatures: Features{HasIframe: true, HasCanvas: true, ShadowRootCount: 2, InteractiveCount: 4},
 			wantAX: []string{
-				`heading "审批面板"`, `link "订单列表"`, `textbox "关键字" value="蓝色"`,
-				`checkbox "只看待发货" [checked]`, `button "查询"`, `button "封闭组件按钮"`, `button "提交审批"`,
+				`heading "Approval Panel"`, `link "Order List"`, `textbox "Keyword" value="blue"`,
+				`checkbox "Unshipped only" [checked]`, `button "Search"`, `button "Closed Shadow Button"`, `button "Submit Approval"`,
 			},
 		},
 		{
-			name:         "普通页",
+			name:         "plain page",
 			path:         "/plain",
-			wantTitle:    "普通页",
+			wantTitle:    "Plain Page",
 			wantFeatures: Features{},
-			wantAX:       []string{`StaticText "只有一段文字"`},
+			wantAX:       []string{`StaticText "Just a line of text"`},
 		},
 	}
 	for _, tt := range tests {
@@ -97,7 +97,7 @@ func TestObserver_Observe(t *testing.T) {
 
 			assert.Equal(t, site.URL+tt.path, r.URL)
 			assert.Equal(t, tt.wantTitle, r.Title)
-			t.Logf("无障碍树大纲：\n%s", r.AXTree)
+			t.Logf("AX tree outline:\n%s", r.AXTree)
 			assert.Equal(t, tt.wantFeatures, r.Features)
 			for _, want := range tt.wantAX {
 				assert.Contains(t, r.AXTree, want)
@@ -113,12 +113,12 @@ func TestObserver_Observe(t *testing.T) {
 		})
 	}
 
-	t.Run("无障碍树大纲不超过 token 上限", func(t *testing.T) {
+	t.Run("AX tree outline stays within token budget", func(t *testing.T) {
 		require.NoError(t, chromedp.Do(tab, chromedp.Navigate(site.URL+"/many")))
 		r, err := Default().Observe(ctx, tab)
 		require.NoError(t, err)
 		assert.LessOrEqual(t, estimateTokens(r.AXTree), 1000)
-		assert.True(t, strings.HasSuffix(r.AXTree, "…（已截断）\n"))
+		assert.True(t, strings.HasSuffix(r.AXTree, "... (truncated)\n"))
 		assert.Equal(t, 600, r.Features.InteractiveCount)
 	})
 }

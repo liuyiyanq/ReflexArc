@@ -1,6 +1,6 @@
-"""批量跑轨迹：任务 × seed，按策略（规则路由 / 全程快执行器 / 全程视觉 / teacher）并发执行。
+"""Batch trajectory rollout: tasks x seeds executed concurrently under a policy (rule / fast / vision / teacher).
 
-用法（envd 需已启动）：
+Usage (envd must be running):
   uv run python scripts/run_rollout.py --policy rule --concurrency 8 --out runs/rule
   uv run python scripts/run_rollout.py --policy teacher --tasks shop.order --seeds 0 1
 """
@@ -31,13 +31,18 @@ ROOT = Path(__file__).resolve().parents[1]
 async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--policy", default="rule", choices=["rule", "fast", "vision", "teacher"])
-    ap.add_argument("--tasks", nargs="*", default=[], help="任务 id 前缀，默认全部")
+    ap.add_argument("--tasks", nargs="*", default=[], help="task ID prefixes (default: all)")
     ap.add_argument("--seeds", nargs="*", type=int, default=[0])
     ap.add_argument("--concurrency", type=int, default=8)
     ap.add_argument("--out", default="runs/latest")
     ap.add_argument("--envd", default="127.0.0.1:50051")
-    ap.add_argument("--fast", default="jev", choices=["jev", "dom"], help="快执行器；dom 已废弃，只在 Jev 不可用时兜底")
-    ap.add_argument("--metrics-port", type=int, default=9465, help="Prometheus 指标端口，0 表示不开")
+    ap.add_argument(
+        "--fast",
+        default="jev",
+        choices=["jev", "dom"],
+        help="fast executor; dom is deprecated and kept as a fallback when Jev is unavailable",
+    )
+    ap.add_argument("--metrics-port", type=int, default=9465, help="Prometheus metrics port (0 to disable)")
     args = ap.parse_args()
 
     setup_logging()
@@ -71,11 +76,12 @@ async def main() -> None:
     vision_calls = sum(t.exec_call.executor == "vision" for e in episodes for t in e.turns if t.exec_call)
     all_calls = sum(1 for e in episodes for t in e.turns if t.exec_call)
     print(
-        f"\n{policy.name}：成功 {ok}/{len(episodes)}（{ok / len(episodes):.0%}），"
-        f"墙钟中位数 {statistics.median(walls):.1f}s / P90 {p90:.1f}s，"
-        f"总花费 ${gw.budget.spent:.4f}，视觉调用占比 {vision_calls}/{all_calls}，总耗时 {time.monotonic() - t0:.0f}s"
+        f"\n{policy.name}: succeeded {ok}/{len(episodes)} ({ok / len(episodes):.0%}), "
+        f"wall median {statistics.median(walls):.1f}s / P90 {p90:.1f}s, "
+        f"total cost ${gw.budget.spent:.4f}, vision share {vision_calls}/{all_calls}, "
+        f"total time {time.monotonic() - t0:.0f}s"
     )
-    print(f"轨迹写入 {args.out}")
+    print(f"Trajectories written to {args.out}")
 
 
 if __name__ == "__main__":

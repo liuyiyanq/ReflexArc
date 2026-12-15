@@ -1,7 +1,9 @@
-"""Verifier 标签的人工抽检页面（B8）：逐条看执行前后截图和 teacher 的判断，点“对”或“错”。
+"""Human spot-check UI for Verifier labels (B8): inspect before/after screenshots and the teacher verdict,
+then click Completed or Incomplete.
 
   uv run python scripts/spot_check.py runs/ver02/spot_check.jsonl --shots runs/ver01/rule --port 8765
-然后在浏览器打开 http://127.0.0.1:8765 。结果实时写进同目录的 review.json，结束时打印一致率。
+Open http://127.0.0.1:8765 in a browser. Decisions are saved live to review.json in the same directory,
+and the agreement rate is printed on exit.
 """
 
 import argparse
@@ -14,27 +16,27 @@ from urllib.parse import parse_qs, urlparse
 from reflexarc.data.writer import screenshot_path
 from reflexarc.verifier.labels import read_jsonl
 
-PAGE = """<!doctype html><meta charset="utf-8"><title>Verifier 标签抽检</title>
-<style>body{{font:14px -apple-system,"PingFang SC",sans-serif;margin:20px;max-width:1500px}}
+PAGE = """<!doctype html><html lang="en"><meta charset="utf-8"><title>Verifier Label Spot Check</title>
+<style>body{{font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:20px;max-width:1500px}}
 .imgs{{display:flex;gap:12px}} .imgs img{{width:720px;border:1px solid #ccc}}
 button{{font-size:16px;padding:8px 28px;margin-right:12px}}
 .meta{{background:#f5f6f7;padding:10px;margin:10px 0}}</style>
-<h2>第 {i} / {n} 条（已完成 {done}，与 teacher 一致 {agree}）</h2>
-<div class="meta"><b>任务：</b>{instruction}<br><b>子目标：</b>{subgoal}<br>
-<b>执行器：</b>{executor}，自报 {status}：{message}<br>
-<b>teacher 判断：</b>{teacher}</div>
-<p>请只根据两张截图判断：<b>子目标是否已经完成？</b></p>
+<h2>Item {i} / {n} (reviewed {done}, agrees with teacher {agree})</h2>
+<div class="meta"><b>Task:</b> {instruction}<br><b>Subgoal:</b> {subgoal}<br>
+<b>Executor:</b> {executor}, reported {status}: {message}<br>
+<b>Teacher verdict:</b> {teacher}</div>
+<p>Judge strictly from the two screenshots: <b>Has the subgoal been completed?</b></p>
 <form method="post" action="/answer?i={idx}">
-<button name="v" value="1">已完成</button><button name="v" value="0">未完成</button>
-<a href="/?i={prev}">上一条</a> · <a href="/?i={next}">下一条</a></form>
-<div class="imgs"><figure><figcaption>执行前</figcaption><img src="/shot/{before}"></figure>
-<figure><figcaption>执行后</figcaption><img src="/shot/{after}"></figure></div>"""
+<button name="v" value="1">Completed</button><button name="v" value="0">Incomplete</button>
+<a href="/?i={prev}">Previous</a> &middot; <a href="/?i={next}">Next</a></form>
+<div class="imgs"><figure><figcaption>Before</figcaption><img src="/shot/{before}"></figure>
+<figure><figcaption>After</figcaption><img src="/shot/{after}"></figure></div>"""
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("samples")
-    ap.add_argument("--shots", nargs="+", required=True, help="截图所在的轨迹目录（可多个）")
+    ap.add_argument("--shots", nargs="+", required=True, help="trajectory directories containing screenshots")
     ap.add_argument("--port", type=int, default=8765)
     args = ap.parse_args()
     samples = read_jsonl(Path(args.samples))
@@ -82,7 +84,7 @@ def main() -> None:
                 message=html.escape(s.message[:200]),
                 before=s.before_ref,
                 after=s.after_ref,
-                teacher="已完成" if s.label == 1 else "未完成",
+                teacher="Completed" if s.label == 1 else "Incomplete",
             )
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -99,13 +101,13 @@ def main() -> None:
             self.end_headers()
 
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    print(f"抽检页面：http://127.0.0.1:{args.port} （共 {len(samples)} 条，Ctrl+C 结束）")
+    print(f"Spot-check page: http://127.0.0.1:{args.port} ({len(samples)} items, Ctrl+C to finish)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     done, agree = stats()
-    print(f"已抽检 {done} 条，与 teacher 一致 {agree} 条（{agree / max(1, done):.0%}）")
+    print(f"Reviewed {done} items, agreed with teacher on {agree} ({agree / max(1, done):.0%})")
 
 
 if __name__ == "__main__":

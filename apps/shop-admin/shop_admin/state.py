@@ -1,4 +1,4 @@
-"""进程内状态：冻结时间、随机数和缓存，都由 /__reset 设定。"""
+"""In-process state: frozen clock, RNG, and cache, all configured via /__reset."""
 
 import random
 from datetime import datetime
@@ -12,7 +12,7 @@ class AppState:
         self.cache: dict[str, Any] = {}
 
     def now(self) -> datetime:
-        """冻结时间设定后，所有写入和展示都用它，保证同一 seed 下页面一致。"""
+        """When frozen_now is set, all writes and displays use it for deterministic rendering per seed."""
         if self.frozen_now is not None:
             return self.frozen_now
         return datetime.now().replace(microsecond=0)

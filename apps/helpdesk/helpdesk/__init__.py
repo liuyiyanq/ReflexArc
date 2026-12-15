@@ -1,1 +1,4 @@
-"""helpdesk：ReflexArc 的工单与审批测试应用，包含分页筛选、批量操作、处理人自动补全和弹窗确认。"""
+"""helpdesk: ReflexArc tickets & approvals test app.
+
+Includes paging, filtering, bulk actions, assignee autocomplete, and confirmation modals.
+"""

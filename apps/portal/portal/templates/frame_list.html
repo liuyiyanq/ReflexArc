@@ -1,16 +1,16 @@
 {% extends "frame_base.html" %}
 {% block content %}
 <table>
-  <thead><tr><th>标题</th><th>状态</th><th>置顶</th><th>操作</th></tr></thead>
+  <thead><tr><th>Title</th><th>Status</th><th>Pinned</th><th>Actions</th></tr></thead>
   <tbody>
   {% for n in rows %}
     <tr>
       <td><a href="/notices/frame/{{ n.id }}">{{ n.title }}</a></td>
-      <td>{{ '已发布' if n.status == 'published' else '草稿' }}</td>
-      <td>{{ '是' if n.pinned else '' }}</td>
+      <td>{{ 'Published' if n.status == 'published' else 'Draft' }}</td>
+      <td>{{ 'Yes' if n.pinned else '' }}</td>
       <td class="ops">
-        <form method="post" action="/notices/frame/{{ n.id }}/pin"><button type="submit">{{ '取消置顶' if n.pinned else '置顶' }}</button></form>
-        <form method="post" action="/notices/frame/{{ n.id }}/publish"><button type="submit">{{ '撤回' if n.status == 'published' else '发布' }}</button></form>
+        <form method="post" action="/notices/frame/{{ n.id }}/pin"><button type="submit">{{ 'Unpin' if n.pinned else 'Pin' }}</button></form>
+        <form method="post" action="/notices/frame/{{ n.id }}/publish"><button type="submit">{{ 'Unpublish' if n.status == 'published' else 'Publish' }}</button></form>
       </td>
     </tr>
   {% endfor %}

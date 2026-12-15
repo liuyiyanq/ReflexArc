@@ -6,7 +6,7 @@ from reflexarc.data.schema import Episode, ExecutorCall, Failure, PlannerTurn
 
 def turn(
     executor=None,
-    subgoal="发货",
+    subgoal="Ship",
     status="claimed_done",
     error=None,
     before=None,
@@ -51,35 +51,39 @@ CANVAS = {"has_canvas": True}
     "ep, want_category, want_reason",
     [
         (episode([turn("dom"), FINISH], success=True), None, None),
-        (episode([], failure=Failure(category="env", reason="Reset 失败")), "env", "Reset 失败"),
+        (episode([], failure=Failure(category="env", reason="Reset failed")), "env", "Reset failed"),
         (episode([turn("vision", status="error", error="upstream_unavailable")]), "env", "upstream_unavailable"),
-        (episode([turn("dom"), FINISH]), "exec", "dom 误报完成"),
+        (episode([turn("dom"), FINISH]), "exec", "dom falsely claimed done"),
         (
             episode([turn("dom", status="step_limit"), turn("vision", after={"m": True}), FINISH]),
             "exec",
-            "vision 误报完成：任务 checks 未通过",
+            "vision falsely claimed done: task checks failed",
         ),
         (
             episode(
                 [
                     turn("dom", status="step_limit"),
                     turn("vision", after={"m": True}),
-                    turn("vision", subgoal="保存", status="step_limit", before={"m": True}, after={"m": True}),
+                    turn("vision", subgoal="Save", status="step_limit", before={"m": True}, after={"m": True}),
                 ]
             ),
             "exec",
-            "换执行器后完成",
+            "succeeded after switching executor",
         ),
-        (episode([turn("vision", status="step_limit")]), "exec", "vision 没完成"),
+        (episode([turn("vision", status="step_limit")]), "exec", "vision did not complete"),
         (
             episode([turn("dom", status="claimed_done", after={"m": True}, features=CANVAS), FINISH]),
             "plan",
-            "派给了 dom",
+            "to dom",
         ),
-        (episode([turn("dom", features=CANVAS, before={}, after={}), FINISH]), "plan", "派给了 dom"),
-        (episode([turn("dom", features=CANVAS), FINISH]), "plan", "派给了 dom"),
-        (episode([turn("vision", after={"m": True}, subgoal=s) for s in ("a", "a", "a")]), "plan", "子目标重复"),
-        (episode([turn("vision", after={"m": True}), FINISH]), "exec", "误报完成：任务 checks 未通过"),
+        (episode([turn("dom", features=CANVAS, before={}, after={}), FINISH]), "plan", "to dom"),
+        (episode([turn("dom", features=CANVAS), FINISH]), "plan", "to dom"),
+        (
+            episode([turn("vision", after={"m": True}, subgoal=s) for s in ("a", "a", "a")]),
+            "plan",
+            "repeated identical subgoal",
+        ),
+        (episode([turn("vision", after={"m": True}), FINISH]), "exec", "falsely claimed done: task checks failed"),
         (
             episode(
                 [
@@ -89,17 +93,17 @@ CANVAS = {"has_canvas": True}
                 ]
             ),
             "plan",
-            "就 finish",
+            "called finish",
         ),
         (
-            episode([turn("vision", after={"m": True}), turn(action={"action": "abort", "reason": "找不到入口"})]),
+            episode([turn("vision", after={"m": True}), turn(action={"action": "abort", "reason": "entry not found"})]),
             "plan",
-            "主动放弃：找不到入口",
+            "aborted: entry not found",
         ),
         (
             episode([turn("vision", after={"m": True}), turn(action={"action": "dispatch"})]),
             "unattributed",
-            "规则都不符合",
+            "matched no attribution rule",
         ),
     ],
 )

@@ -1,8 +1,10 @@
-"""轨迹数据管线：脱敏、去重、压成 Parquet，并提供 DuckDB 查询入口。
+"""Trajectory data pipeline: redaction, deduplication, Parquet compaction, and DuckDB query entry point.
 
-- 脱敏：删除执行器日志里的 API key、Authorization 请求头和 cookie；fixture 数据都是合成的，这一步主要防凭据泄漏
-- 去重：同一 (task_id, seed) 下动作序列相同的轨迹只保留一条（用于 SFT 和 Verifier 训练；RL 训练不去重）
-- 压缩：episodes / turns 两张表写成 Parquet，原始轨迹 JSON 也存一列，方便回查
+- Redaction: strips API keys, Authorization headers, and cookies from executor logs; fixture data is synthetic,
+  so this mainly prevents credential leaks.
+- Deduplication: keeps only one episode per (task_id, seed) with identical action sequences (used for SFT and
+  Verifier training; RL training skips deduplication).
+- Compaction: writes episodes and turns tables to Parquet, storing the raw episode JSON in a column for lookup.
 """
 
 import hashlib
@@ -20,13 +22,13 @@ import pyarrow.parquet as pq
 from reflexarc.data.schema import Episode
 
 REDACTED = "[REDACTED]"
-# 常见凭据格式：OpenAI / OpenRouter 风格的 key、Bearer token、Authorization / Cookie 请求头
+# Common credential patterns: OpenAI / OpenRouter-style keys, Bearer tokens, Authorization / Cookie headers
 SECRET_PATTERNS = [
     re.compile(r"sk-[A-Za-z0-9_\-]{16,}"),
     re.compile(r"(?i)bearer\s+[A-Za-z0-9._\-]{16,}"),
     re.compile(r"(?i)(authorization|cookie|set-cookie|x-api-key)\s*[:=]\s*[^\s,;\"']+"),
 ]
-# 环境变量里名字像密钥的值，按原文替换（比如 TypeSafe 的 key 没有固定前缀）
+# Environment variables with secret-like names are replaced verbatim (e.g., TypeSafe keys lack a fixed prefix)
 SECRET_ENV = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD)$")
 
 
@@ -58,7 +60,7 @@ def redact_episode(ep: Episode, secrets: list[str]) -> Episode:
 
 
 def action_signature(ep: Episode) -> str:
-    """动作序列的哈希：每回合的 Planner 动作，加上执行器实际执行的原子动作。"""
+    """Hash of the action sequence: each turn's Planner action plus the executor's primitive steps."""
     seq = []
     for t in ep.turns:
         steps = [(s.action, s.target, s.x, s.y, s.text) for s in t.exec_call.steps] if t.exec_call else []
@@ -124,7 +126,7 @@ def to_tables(episodes: list[Episode]) -> tuple[pa.Table, pa.Table]:
 def compact(
     src: Iterable[Episode], out_dir: Path, secrets: list[str] | None = None, dedup: bool = True
 ) -> dict[str, int]:
-    """脱敏、（可选）去重后写成 out_dir/episodes.parquet 和 out_dir/turns.parquet。"""
+    """Redact, optionally deduplicate, and write out_dir/episodes.parquet and out_dir/turns.parquet."""
     secrets = secret_values() if secrets is None else secrets
     cleaned = [redact_episode(ep, secrets) for ep in src]
     kept = list(dedupe(cleaned)) if dedup else cleaned
@@ -136,7 +138,7 @@ def compact(
 
 
 def connect(data_dir: Path) -> duckdb.DuckDBPyConnection:
-    """DuckDB 查询入口：data_dir 下的 episodes.parquet / turns.parquet 注册为同名视图。"""
+    """DuckDB query entry point: registers episodes.parquet and turns.parquet under data_dir as views."""
     con = duckdb.connect()
     for name in ("episodes", "turns"):
         path = data_dir / f"{name}.parquet"

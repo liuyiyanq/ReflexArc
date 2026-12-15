@@ -1,1 +1,1 @@
-"""Verifier 的模型、训练与校准。"""
+"""Verifier model, training, and calibration."""

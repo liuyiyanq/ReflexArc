@@ -1,4 +1,4 @@
-"""测试用的小数据集，单测（SQLite）和端到端测试（MySQL）共用。"""
+"""Small dataset for tests, shared by unit tests (SQLite) and end-to-end tests (MySQL)."""
 
 from datetime import datetime
 from decimal import Decimal
@@ -19,8 +19,8 @@ def seed(engine: Engine) -> None:
             [
                 {
                     "sku": f"SKU-{i:02d}",
-                    "name": f"商品{i:02d}",
-                    "category": "杯具",
+                    "name": f"Product {i:02d}",
+                    "category": "Drinkware",
                     "price": Decimal("10.50"),
                     "stock": i,
                     "status": "on" if i % 3 else "off",
@@ -34,18 +34,18 @@ def seed(engine: Engine) -> None:
             [
                 {
                     "order_no": "20260311-0001",
-                    "customer": "张三",
+                    "customer": "Alice Smith",
                     "phone": "13800000001",
-                    "address": "北京",
+                    "address": "Beijing",
                     "status": "paid",
                     "total": Decimal("71.00"),
                     "created_at": datetime(2026, 3, 11, 9),
                 },
                 {
                     "order_no": "20260310-0002",
-                    "customer": "李四",
+                    "customer": "Bob Miller",
                     "phone": "13800000002",
-                    "address": "上海",
+                    "address": "Shanghai",
                     "status": "shipped",
                     "total": Decimal("10.50"),
                     "created_at": datetime(2026, 3, 10, 9),
@@ -58,21 +58,21 @@ def seed(engine: Engine) -> None:
                 {
                     "order_no": "20260311-0001",
                     "sku": "MUG-BLUE",
-                    "product_name": "蓝色马克杯",
+                    "product_name": "Blue Mug",
                     "unit_price": Decimal("25.00"),
                     "qty": 2,
                 },
                 {
                     "order_no": "20260311-0001",
                     "sku": "MUG-RED",
-                    "product_name": "红色马克杯",
+                    "product_name": "Red Mug",
                     "unit_price": Decimal("21.00"),
                     "qty": 1,
                 },
                 {
                     "order_no": "20260310-0002",
                     "sku": "SKU-01",
-                    "product_name": "商品01",
+                    "product_name": "Product 01",
                     "unit_price": Decimal("10.50"),
                     "qty": 1,
                 },

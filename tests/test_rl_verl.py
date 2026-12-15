@@ -1,4 +1,4 @@
-"""RL-03 不依赖 verl 的部分：token 记录与 loss mask、轨迹拆样本、剔除环境异常的组内优势。"""
+"""verl-independent parts of RL-03: token recording, loss mask, episode-to-sample slicing, and env-aware advantage."""
 
 import asyncio
 import json
@@ -14,8 +14,8 @@ from reflexarc.env.v1 import env_pb2 as pb  # noqa: E402
 from reflexarc.executors.base import ExecResult  # noqa: E402
 from reflexarc.rl.verl_policy import TRUNCATED_ACTION, VerlPolicy, to_sample, to_verl_messages  # noqa: E402
 
-DISPATCH = '{"action":"dispatch","executor":"jev","subgoal":"发货","max_steps":4}'
-FINISH = '{"action":"finish","answer":"好了"}'
+DISPATCH = '{"action":"dispatch","executor":"jev","subgoal":"Ship","max_steps":4}'
+FINISH = '{"action":"finish","answer":"done"}'
 
 
 def encode(obj) -> list[int]:
@@ -23,7 +23,9 @@ def encode(obj) -> list[int]:
 
 
 class FakeBackend:
-    """消息按 JSON 字节编码成 token；合并时检查新消息列表确实以已见过的消息开头（verl 拼接 token 的前提）。"""
+    """Encode messages as JSON bytes into tokens; verify on merge that new messages start with previously seen ones
+    (verl's token-merge invariant).
+    """
 
     def __init__(self, outputs: list[str]) -> None:
         self.outputs = outputs
@@ -34,7 +36,7 @@ class FakeBackend:
         return [t for m in messages for t in encode(m)]
 
     async def merge_context(self, previous, messages, ids, mask):
-        assert messages[: len(previous)] == previous, "上下文必须只追加"
+        assert messages[: len(previous)] == previous, "context must be append-only"
         added = [t for m in messages[len(previous) :] for t in encode(m)]
         return ids + added, mask + [0] * len(added)
 
@@ -61,7 +63,7 @@ def png(width: int = 4, height: int = 3) -> bytes:
 
 @pytest.fixture(autouse=True)
 def real_screenshots(monkeypatch) -> None:
-    """Agent Loop 测试里的假截图不是合法 PNG，这里要解码图片，换成真的。"""
+    """Fake screenshots in Agent Loop tests are not valid PNGs; replace with real PNGs for image decoding."""
 
     async def observe(self):
         return pb.Observation(url="http://app/", screenshot=png(), features=self.features)
@@ -80,7 +82,7 @@ def run_episode(tmp_path, outputs, fast_results, response_length=10_000, fail_re
 def test_mask_covers_only_planner_tokens(tmp_path) -> None:
     ep, policy, backend = run_episode(tmp_path, [DISPATCH, FINISH], [done()])
     assert ep.success and [t.action["action"] for t in ep.turns] == ["dispatch", "finish"]
-    assert backend.image_counts == [1, 2], "每回合的截图都传给生成接口"
+    assert backend.image_counts == [1, 2], "all screenshots up to the current turn are passed to generate"
     n1, n2 = len(DISPATCH.encode()), len(FINISH.encode())
     observation = len(policy.mask) - n1 - n2
     assert observation > 0
@@ -98,9 +100,9 @@ def test_truncation_ends_episode(tmp_path) -> None:
     ep, policy, backend = run_episode(tmp_path, [DISPATCH, FINISH], [done()], response_length=n + 5)
     assert policy.truncated
     assert ep.turns[-1].action["action"] == "abort"
-    assert TRUNCATED_ACTION.encode() not in bytes(policy.ids), "代为结束的动作不进 token 序列"
-    assert policy.mask == [1] * n, "超长的观测不并入"
-    assert len(policy.images) == backend.image_counts[-1] == 1, "截图跟着 token 一起回退"
+    assert TRUNCATED_ACTION.encode() not in bytes(policy.ids), "synthetic abort action must not enter token sequence"
+    assert policy.mask == [1] * n, "over-length observation must not be merged"
+    assert len(policy.images) == backend.image_counts[-1] == 1, "screenshots roll back along with tokens"
     s = to_sample(policy, 0.0, response_length=n + 5, fallback_ids=[7])
     assert bytes(s.response_ids).decode() == DISPATCH and s.response_mask == [1] * n
 
@@ -142,14 +144,14 @@ def test_grpo_drop_env_advantage() -> None:
     from reflexarc.rl.advantage import grpo_drop_env_advantage
 
     rewards = torch.tensor([1.0, 0.0, 0.5, 0.3, 1.0, 0.0, 0.0, 0.0]).unsqueeze(-1).repeat(1, 3)
-    rewards[:, :2] = 0  # 只有最后一个 token 带奖励
+    rewards[:, :2] = 0  # only the final token carries the reward
     mask = torch.ones(8, 3)
-    mask[3] = 0  # 组 a 里一条环境异常
-    mask[[5, 6, 7]] = 0  # 组 b 四条里三条环境异常，不足 G/2
+    mask[3] = 0  # one env failure in group a
+    mask[[5, 6, 7]] = 0  # three of four episodes in group b are env failures (< G/2 left)
     index = np.array(["a", "a", "a", "a", "b", "b", "b", "b"])
     adv, _ = grpo_drop_env_advantage(rewards, mask, index)
     kept = torch.tensor([1.0, 0.0, 0.5])
     want = (kept - kept.mean()) / (kept.std() + 1e-6)
     assert adv[:3, 0] == pytest.approx(want.tolist(), abs=1e-5)
-    assert adv[3].abs().sum() == 0, "环境异常的样本没有优势"
-    assert adv[4:].abs().sum() == 0, "有效样本不足一半的组整组丢弃"
+    assert adv[3].abs().sum() == 0, "env-failure sample must have zero advantage"
+    assert adv[4:].abs().sum() == 0, "group with fewer than half valid samples is discarded"

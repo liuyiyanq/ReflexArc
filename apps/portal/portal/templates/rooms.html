@@ -1,21 +1,21 @@
 {% extends "base.html" %}
-{% block title %}会议室预订{% endblock %}
+{% block title %}Meeting Room Booking{% endblock %}
 {% block content %}
 <div class="days">
-  {% if prev_day %}<a href="/rooms?day={{ prev_day }}">‹ 前一天</a>{% endif %}
-  {% for d in days %}<a href="/rooms?day={{ d }}" class="{{ 'active' if d == day }}">{{ d | cn_day }} {{ d | weekday }}</a>{% endfor %}
-  {% if next_day %}<a href="/rooms?day={{ next_day }}">后一天 ›</a>{% endif %}
+  {% if prev_day %}<a href="/rooms?day={{ prev_day }}">‹ Prev Day</a>{% endif %}
+  {% for d in days %}<a href="/rooms?day={{ d }}" class="{{ 'active' if d == day }}">{{ d | short_day }} {{ d | weekday }}</a>{% endfor %}
+  {% if next_day %}<a href="/rooms?day={{ next_day }}">Next Day ›</a>{% endif %}
 </div>
-<p class="hint">{{ day | cn_day }}（{{ day | weekday }}）。点击空闲格子预订，点击已预订的会议查看详情。</p>
+<p class="hint">{{ day | short_day }} ({{ day | weekday }}). Click an open slot to book, or click a booking to view details.</p>
 <table class="grid">
-  <thead><tr><th>会议室</th>{% for h in hours %}<th>{{ h }}:00</th>{% endfor %}</tr></thead>
+  <thead><tr><th>Room</th>{% for h in hours %}<th>{{ h }}:00</th>{% endfor %}</tr></thead>
   <tbody>
   {% for r in ROOMS %}
     <tr><th>{{ r }}</th>
     {% for h in hours %}{% set b = grid.get((r, h)) %}
       {% if b == 'covered' %}
-      {% elif b %}<td class="busy {{ 'mine' if b.owner == USER }}" colspan="{{ b.hours }}"><button type="button" class="slot-busy" data-id="{{ b.id }}" data-title="{{ b.title }}" data-owner="{{ b.owner }}" data-time="{{ r }} {{ day | cn_day }} {{ b.start_hour }}:00-{{ b.start_hour + b.hours }}:00">{{ b.title }}</button></td>
-      {% else %}<td class="free"><button type="button" class="slot-free" data-room="{{ r }}" data-hour="{{ h }}" aria-label="预订 {{ r }} {{ h }}:00">+</button></td>
+      {% elif b %}<td class="busy {{ 'mine' if b.owner == USER }}" colspan="{{ b.hours }}"><button type="button" class="slot-busy" data-id="{{ b.id }}" data-title="{{ b.title }}" data-owner="{{ b.owner }}" data-time="{{ r }} {{ day | short_day }} {{ b.start_hour }}:00-{{ b.start_hour + b.hours }}:00">{{ b.title }}</button></td>
+      {% else %}<td class="free"><button type="button" class="slot-free" data-room="{{ r }}" data-hour="{{ h }}" aria-label="Book {{ r }} {{ h }}:00">+</button></td>
       {% endif %}
     {% endfor %}
     </tr>
@@ -24,23 +24,23 @@
 </table>
 <div id="book-modal" class="modal-mask" hidden>
   <form class="modal" role="dialog" aria-modal="true" method="post" action="/rooms/book">
-    <b>预订会议室</b>
+    <b>Book Meeting Room</b>
     <p id="book-where"></p>
     <input type="hidden" name="room" id="book-room"><input type="hidden" name="day" value="{{ day }}"><input type="hidden" name="hour" id="book-hour">
-    <label for="book-title">会议主题</label><input id="book-title" name="title" maxlength="32">
-    <label for="book-hours">时长</label>
-    <select id="book-hours" name="hours"><option value="1">1 小时</option><option value="2">2 小时</option><option value="3">3 小时</option></select>
-    <div class="modal-actions"><button type="button" class="btn" data-close>取消</button><button type="submit" class="btn btn-primary">确认预订</button></div>
+    <label for="book-title">Meeting Title</label><input id="book-title" name="title" maxlength="32">
+    <label for="book-hours">Duration</label>
+    <select id="book-hours" name="hours"><option value="1">1 hour</option><option value="2">2 hours</option><option value="3">3 hours</option></select>
+    <div class="modal-actions"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-primary">Confirm Booking</button></div>
   </form>
 </div>
 <div id="detail-modal" class="modal-mask" hidden>
   <div class="modal" role="dialog" aria-modal="true">
     <b id="detail-title"></b>
     <p id="detail-time"></p>
-    <p>预订人：<span id="detail-owner"></span></p>
+    <p>Booked by: <span id="detail-owner"></span></p>
     <div class="modal-actions">
-      <button type="button" class="btn" data-close>关闭</button>
-      <form id="cancel-form" method="post" data-confirm="确定取消这个预订吗？"><button type="submit" class="btn danger">取消预订</button></form>
+      <button type="button" class="btn" data-close>Close</button>
+      <form id="cancel-form" method="post" data-confirm="Are you sure you want to cancel this booking?"><button type="submit" class="btn danger">Cancel Booking</button></form>
     </div>
   </div>
 </div>

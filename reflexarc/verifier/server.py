@@ -1,11 +1,12 @@
-"""Verifier 在线服务（VER-04）：加载训练好的 LoRA 和分类头，用 HTTP 给 Agent Loop 打分。
+"""Online Verifier service (VER-04): loads a trained LoRA adapter and classification head to score calls over HTTP.
 
   uv run --extra train python -m reflexarc.verifier.server --config configs/verifier.4090.yaml --port 8601
 
-POST /score：{"instruction", "subgoal", "status", "message", "before", "after"}，截图是 base64 PNG → {"p_done", "logit"}
-GET /health：模型目录、温度、提示词设置
+POST /score: {"instruction", "subgoal", "status", "message", "before", "after"} with base64 PNGs -> {"p_done", "logit"}
+GET /health: model directory, temperature, and prompt configuration
 
-只用标准库，模型推理加锁串行。服务只监听 127.0.0.1，远程调用走 SSH 隧道。
+Uses only the standard library with a lock serializing model inference. Listens on 127.0.0.1 only;
+remote callers connect over an SSH tunnel.
 """
 
 import argparse
@@ -94,7 +95,7 @@ def make_handler(scorer: Scorer) -> type[BaseHTTPRequestHandler]:
             except (KeyError, ValueError, OSError) as e:
                 self.reply(400, {"error": f"{type(e).__name__}: {e}"})
 
-        def log_message(self, format: str, *args) -> None:  # noqa: A002 每次打分都打访问日志太吵
+        def log_message(self, format: str, *args) -> None:  # noqa: A002 silence noisy per-request access logs
             pass
 
     return Handler
@@ -102,8 +103,10 @@ def make_handler(scorer: Scorer) -> type[BaseHTTPRequestHandler]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", required=True, help="训练配置，取其中的基座、截图尺寸和提示词设置")
-    ap.add_argument("--model-dir", help="默认用训练配置的 out_dir")
+    ap.add_argument(
+        "--config", required=True, help="Training config providing base model, image size, and prompt settings"
+    )
+    ap.add_argument("--model-dir", help="Defaults to out_dir from the training config")
     ap.add_argument("--port", type=int, default=8601)
     args = ap.parse_args()
     cfg = TrainConfig(**yaml.safe_load(Path(args.config).read_text()))

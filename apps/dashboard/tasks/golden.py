@@ -1,6 +1,8 @@
-"""数据看板各任务的标准答案脚本：图表元素按 window.__hits 登记的页面坐标点击，证明任务能在界面上完成。
+"""Golden scripts for dashboard tasks: chart elements are clicked via page coordinates
+registered in window.__hits, proving tasks can be completed through the UI.
 
-信息读取类任务从页面内嵌的图表数据计算答案，这些数值同样画在 Canvas 上。
+Information-reading tasks compute answers from the chart data embedded in the page,
+whose values are also drawn on the Canvas.
 """
 
 import json
@@ -29,12 +31,12 @@ def chart(page: Page):
 def click_hit(page: Page, hit_id: str) -> None:
     page.wait_for_function("window.__hits && window.__hits.length > 0")
     h = page.evaluate("(id) => window.__hits.find(h => h.id === id)", hit_id)
-    assert h, f"画布上没有 {hit_id}"
+    assert h, f"No {hit_id} found on canvas"
     page.mouse.click(h["x"], h["y"])
 
 
 def click_and_wait(page: Page, hit_id: str) -> None:
-    """点击会提交表单的画布按钮，等页面重新加载。"""
+    """Click a canvas button that submits a form and wait for the page to reload."""
     with page.expect_navigation():
         click_hit(page, hit_id)
 
@@ -58,9 +60,9 @@ def toggle_anomaly(page: Page, base: str, month: str, msg: str) -> None:
 def annotate(page: Page, base: str, day: str, content: str) -> None:
     open_month(page, base, day[:7])
     click_hit(page, day)
-    page.get_by_label("标注内容").fill(content)
-    page.get_by_role("button", name="保存标注").click()
-    toast(page, "标注已添加")
+    page.get_by_label("Annotation").fill(content)
+    page.get_by_role("button", name="Save Annotation").click()
+    toast(page, "Annotation added")
 
 
 def set_key(page: Page, base: str, region: str, msg: str) -> None:
@@ -85,7 +87,7 @@ def _(page: Page, base: str) -> str:
 @golden("dash.info.month_revenue_002")
 def _(page: Page, base: str) -> str:
     v = next(d for d in chart(page) if d["month"] == "2026-02")["revenue"]
-    return f"{v / 10000:.2f} 万元"
+    return f"{v / 10000:.2f}"
 
 
 @golden("dash.info.lowest_month_003")
@@ -107,67 +109,67 @@ def _(page: Page, base: str) -> str:
 
 @golden("dash.info.peak_day_006")
 def _(page: Page, base: str) -> str:
-    return f"{int(peak_day(page, base, '2026-02', True)[8:])} 号"
+    return f"Day {int(peak_day(page, base, '2026-02', True)[8:])}"
 
 
 @golden("dash.info.anomaly_count_007")
 def _(page: Page, base: str) -> str:
-    return f"{sum(d['anomaly'] for d in chart(page))} 个"
+    return str(sum(d["anomaly"] for d in chart(page)))
 
 
 @golden("dash.anomaly.mark_008")
 def _(page: Page, base: str) -> None:
-    toggle_anomaly(page, base, "2025-11", "已标记为异常月份")
+    toggle_anomaly(page, base, "2025-11", "Marked as anomaly month")
 
 
 @golden("dash.anomaly.unmark_009")
 def _(page: Page, base: str) -> None:
-    toggle_anomaly(page, base, "2025-08", "已取消异常标记")
+    toggle_anomaly(page, base, "2025-08", "Anomaly mark removed")
 
 
 @golden("dash.anomaly.lowest_010")
 def _(page: Page, base: str) -> None:
     lowest = min(chart(page), key=lambda d: d["revenue"])["month"]
-    toggle_anomaly(page, base, lowest, "已标记为异常月份")
+    toggle_anomaly(page, base, lowest, "Marked as anomaly month")
 
 
 @golden("dash.annotate.day_011")
 def _(page: Page, base: str) -> None:
-    annotate(page, base, "2026-01-15", "春节促销")
+    annotate(page, base, "2026-01-15", "Spring Festival Sale")
 
 
 @golden("dash.annotate.peak_012")
 def _(page: Page, base: str) -> None:
-    annotate(page, base, peak_day(page, base, "2026-02", True), "峰值")
+    annotate(page, base, peak_day(page, base, "2026-02", True), "Peak")
 
 
 @golden("dash.annotate.delete_013")
 def _(page: Page, base: str) -> None:
-    page.get_by_role("listitem").filter(has_text="元旦").get_by_role("button", name="删除").click()
-    toast(page, "标注已删除")
+    page.get_by_role("listitem").filter(has_text="New Year").get_by_role("button", name="Delete").click()
+    toast(page, "Annotation deleted")
 
 
 @golden("dash.multi.anomaly_note_014")
 def _(page: Page, base: str) -> None:
-    toggle_anomaly(page, base, "2026-03", "已标记为异常月份")
-    annotate(page, base, peak_day(page, base, "2026-03", False), "系统故障")
+    toggle_anomaly(page, base, "2026-03", "Marked as anomaly month")
+    annotate(page, base, peak_day(page, base, "2026-03", False), "System Outage")
 
 
 @golden("dash.region.key_015")
 def _(page: Page, base: str) -> None:
-    set_key(page, base, "华南", "已设为重点区域")
+    set_key(page, base, "South", "Set as key region")
 
 
 @golden("dash.region.smallest_016")
 def _(page: Page, base: str) -> None:
     page.goto(f"{base}/regions")
-    set_key(page, base, chart(page)[-1]["name"], "已设为重点区域")
+    set_key(page, base, chart(page)[-1]["name"], "Set as key region")
 
 
 @golden("dash.region.switch_017")
 def _(page: Page, base: str) -> None:
-    set_key(page, base, "华东", "已取消重点区域")
-    set_key(page, base, "华北", "已设为重点区域")
+    set_key(page, base, "East", "Removed from key regions")
+    set_key(page, base, "North", "Set as key region")
 
 
 def alert_id(page: Page, name: str) -> int:
@@ -177,20 +179,20 @@ def alert_id(page: Page, name: str) -> int:
 @golden("dash.alert.disable_018")
 def _(page: Page, base: str) -> None:
     page.goto(f"{base}/alerts")
-    click_and_wait(page, f"switch:{alert_id(page, '退款率过高')}")
-    toast(page, "告警规则已更新")
+    click_and_wait(page, f"switch:{alert_id(page, 'High Refund Rate')}")
+    toast(page, "Alert rule updated")
 
 
 @golden("dash.alert.enable_019")
 def _(page: Page, base: str) -> None:
-    click_and_wait(page, f"switch:{alert_id(page, '订单量骤降')}")
-    toast(page, "告警规则已更新")
+    click_and_wait(page, f"switch:{alert_id(page, 'Sudden Order Drop')}")
+    toast(page, "Alert rule updated")
 
 
 @golden("dash.alert.threshold_020")
 def _(page: Page, base: str) -> None:
     page.goto(f"{base}/alerts")
-    rid = alert_id(page, "日收入下限")
+    rid = alert_id(page, "Daily Revenue Floor")
     for _ in range(2):
         click_and_wait(page, f"plus:{rid}")
-        toast(page, "告警规则已更新")
+        toast(page, "Alert rule updated")

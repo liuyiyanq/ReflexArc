@@ -1,1 +1,1 @@
-"""envd 环境服务协议的生成代码。"""
+"""Generated code for the envd environment service protocol."""

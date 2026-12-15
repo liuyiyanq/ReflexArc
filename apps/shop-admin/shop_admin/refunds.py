@@ -1,4 +1,4 @@
-"""退款：列表、筛选、审核。"""
+"""Refunds: list, filter, and review."""
 
 from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import select, update
@@ -35,9 +35,9 @@ def review(request: Request, refund_no: str, target: str, msg: str):
     with engine(request).begin() as conn:
         status = conn.execute(select(refunds.c.status).where(refunds.c.refund_no == refund_no)).scalar_one_or_none()
         if status is None:
-            raise HTTPException(404, "退款单不存在")
+            raise HTTPException(404, "Refund not found")
         if status != "pending":
-            raise HTTPException(409, f"退款单已是“{REFUND_STATUS[status]}”状态")
+            raise HTTPException(409, f'Refund is already "{REFUND_STATUS[status]}"')
         conn.execute(
             update(refunds)
             .where(refunds.c.refund_no == refund_no)

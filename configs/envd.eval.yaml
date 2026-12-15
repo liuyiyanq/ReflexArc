@@ -1,12 +1,12 @@
-# EVAL-02 评测用的配置：测试集 22 个任务（shop、dash、cms、helpdesk）加留出应用 portal 63 个，每种配置跑 5 遍。
-# portal 占评测轨迹的 3/4，实例按这个比例分：portal 12 个，其余每个应用 4 个，共 28 个，跑 12 路并发够用。
-# 每个实例（容器 + Chromium）约 0.3GB 内存；占 Redis db 0..27。
+# Config for EVAL-02 evaluation: 22 test tasks (shop, dash, cms, helpdesk) plus 63 held-out portal tasks, 5 runs per config.
+# portal accounts for 3/4 of evaluation trajectories, so instances are allocated proportionally: 12 for portal and 4 for each remaining app (28 total, sufficient for 12-way concurrency).
+# Each instance (container + Chromium) uses ~0.3 GB RAM; occupies Redis db 0..27.
 grpc_addr: 127.0.0.1:50051
-# Prometheus 跑在 colima 里，通过 host.docker.internal 访问宿主机上的这个端口
+# Prometheus runs inside colima and scrapes this port on the host via host.docker.internal
 metrics_addr: 127.0.0.1:9464
 mysql_dsn: root:reflexarc@tcp(127.0.0.1:3306)/
 redis_addr: 127.0.0.1:6379
-# 为空时自动查找（ENVD_CHROME、Playwright 缓存、系统 Chromium）
+# Auto-detect when empty (ENVD_CHROME, Playwright cache, system Chromium)
 chrome_path: ""
 work_dir: /tmp/reflexarc-envd-eval
 lease_ttl: 30s

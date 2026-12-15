@@ -1,1 +1,1 @@
-"""数据管线、失败归因与数据集版本。"""
+"""Trajectory data pipeline, failure attribution, and dataset versioning."""

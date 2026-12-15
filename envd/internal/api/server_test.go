@@ -39,23 +39,23 @@ func TestServer_Errors(t *testing.T) {
 		call     func() error
 		wantCode codes.Code
 	}{
-		{name: "未知任务", call: func() error {
+		{name: "unknown task", call: func() error {
 			_, err := c.Reset(ctx, &envv1.ResetRequest{TaskId: "nope"})
 			return err
 		}, wantCode: codes.NotFound},
-		{name: "任务的 fixture 没有池", call: func() error {
+		{name: "no pool for task fixture", call: func() error {
 			_, err := c.Reset(ctx, &envv1.ResetRequest{TaskId: "shop.demo.x"})
 			return err
 		}, wantCode: codes.FailedPrecondition},
-		{name: "未知 env 的 Observe", call: func() error {
+		{name: "Observe on unknown env", call: func() error {
 			_, err := c.Observe(ctx, &envv1.ObserveRequest{EnvId: "x"})
 			return err
 		}, wantCode: codes.NotFound},
-		{name: "未知 env 的 Step", call: func() error {
+		{name: "Step on unknown env", call: func() error {
 			_, err := c.Step(ctx, &envv1.StepRequest{EnvId: "x"})
 			return err
 		}, wantCode: codes.NotFound},
-		{name: "未知 env 的 Release", call: func() error {
+		{name: "Release on unknown env", call: func() error {
 			_, err := c.Release(ctx, &envv1.ReleaseRequest{EnvId: "x"})
 			return err
 		}, wantCode: codes.NotFound},

@@ -1,7 +1,7 @@
 [project]
 name = "reflexarc"
 version = "0.0.0"
-description = "快慢双系统 Web Agent：Planner 学习任务拆解与执行器调度"
+description = "Fast/slow dual-system Web Agent: Planner learns task decomposition and executor dispatch"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -28,8 +28,8 @@ train = [
     "torchvision>=0.29.2",
     "transformers>=5.23.0",
 ]
-# GPU 窗口 2 的 RL 训练：verl 按自己的 vllm extra 锁定 torch、vllm、transformers，与 train 不能装进同一个环境，
-# 用 UV_PROJECT_ENVIRONMENT 另建一个 venv；vllm 只有 Linux 包
+# RL training for GPU Window 2: verl pins torch, vllm, and transformers via its own vllm extra and cannot share an environment with train;
+# create a separate venv with UV_PROJECT_ENVIRONMENT; vllm has Linux packages only
 rl = [
     "verl[vllm]==0.9.1; sys_platform == 'linux'",
 ]

@@ -62,8 +62,8 @@ def test_billing_and_payload() -> None:
         return a, b
 
     a, b = asyncio.run(go())
-    assert a.cost_usd == pytest.approx(0.0123), "OpenRouter 用响应里的实际费用"
-    assert b.cost_usd == pytest.approx(1.0 + 1.0), "其他平台按价目表：1M×$1 + 0.5M×$2"
+    assert a.cost_usd == pytest.approx(0.0123), "OpenRouter uses actual cost from response"
+    assert b.cost_usd == pytest.approx(1.0 + 1.0), "other platforms bill by price table: 1M*$1 + 0.5M*$2"
     assert t.calls[0][1]["reasoning"] == {"enabled": False}
     assert t.calls[0][1]["usage"] == {"include": True}
     assert "usage" not in t.calls[1][1]
@@ -103,7 +103,7 @@ def test_circuit_breaker_opens_and_recovers() -> None:
                 await gw.chat("text", [])
         with pytest.raises(UpstreamUnavailableError, match="circuit open"):
             await gw.chat("text", [])
-        assert len(t.calls) == 3, "熔断期间不再请求上游"
+        assert len(t.calls) == 3, "no upstream calls while circuit is open"
         await asyncio.sleep(0.25)
         assert (await gw.chat("text", [])).text == "ok"
         assert gw.breakers["or"].failures == 0
@@ -158,13 +158,13 @@ def test_token_bucket_queues() -> None:
         return time.monotonic() - start, waits
 
     elapsed, waits = asyncio.run(go())
-    assert elapsed >= 0.14, "超出突发容量后按 20/s 排队"
+    assert elapsed >= 0.14, "queues at 20/s once burst capacity is exhausted"
     assert waits[:2] == [0, 0] and all(w > 0 for w in waits[2:])
 
 
 class FakeExecutor:
     name = "fake"
-    card = ExecutorCard(name="fake", description="测试")
+    card = ExecutorCard(name="fake", description="test")
 
     def __init__(self, behavior) -> None:
         self.behavior = behavior
@@ -176,13 +176,13 @@ class FakeExecutor:
 @pytest.mark.parametrize(
     "behavior, want_status, want_code",
     [
-        (lambda: asyncio.sleep(0, ExecResult(status="claimed_done", message="完成")), "claimed_done", None),
+        (lambda: asyncio.sleep(0, ExecResult(status="claimed_done", message="Done")), "claimed_done", None),
         (lambda: asyncio.sleep(5), "timeout", None),
     ],
 )
 def test_run_executor(behavior, want_status, want_code) -> None:
     gw = Gateway(make_config(), FakeTransport([]))
-    r = asyncio.run(gw.run(FakeExecutor(behavior), ExecRequest("打开订单", 5, deadline_s=0.2), env=None))
+    r = asyncio.run(gw.run(FakeExecutor(behavior), ExecRequest("Open orders", 5, deadline_s=0.2), env=None))
     assert r.status == want_status
     assert r.error_code == want_code
     assert r.latency_s < 1

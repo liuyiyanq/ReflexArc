@@ -1,6 +1,8 @@
-"""Verifier 模型：Qwen3-VL + LoRA + 二分类头，输入任务、子目标、执行器自报和执行前后两张截图，输出子目标完成的 logit。
+"""Verifier model: Qwen3-VL + LoRA + binary classification head. Takes task, subgoal, executor self-report,
+and before/after screenshots, and outputs the subgoal-completion logit.
 
-LoRA 只加在语言模型的注意力投影上；取最后一个 token（左填充）的最后一层隐状态接线性分类头。
+LoRA is applied only to the language model's attention projections; the final hidden state of the last token
+(with left padding) is fed into a linear classification head.
 """
 
 from pathlib import Path
@@ -14,19 +16,20 @@ from transformers import AutoModelForImageTextToText, AutoProcessor
 from reflexarc.data.writer import screenshot_path
 from reflexarc.verifier.labels import VerifierSample
 
-PROMPT = """判断网页自动化执行器是否完成了子目标。
-任务：{instruction}
-子目标：{subgoal}
-执行器自报：{status}{message}
-第一张图是执行前的页面，第二张图是执行后的页面。"""
+PROMPT = """Determine whether the web automation executor completed the subgoal.
+Task: {instruction}
+Subgoal: {subgoal}
+Executor self-report: {status}{message}
+The first image is the page before execution, and the second image is the page after execution."""
 
 
 def build_prompt(s: VerifierSample, with_message: bool = True) -> str:
-    """with_message=False 时只给执行器状态，不给自报文字。
+    """When with_message=False, include only the executor status without the self-reported message.
 
-    自报文字常和页面上的成功提示条一起把模型带偏，去掉后逼模型核对截图里的字段。
+    Self-reported text often combines with on-page success toasts to mislead the model;
+    omitting it forces the model to verify the fields in the screenshots.
     """
-    message = f"，{s.message[:200]}" if with_message else ""
+    message = f", {s.message[:200]}" if with_message else ""
     return PROMPT.format(instruction=s.instruction, subgoal=s.subgoal, status=s.status, message=message)
 
 
@@ -43,7 +46,7 @@ class Verifier(nn.Module):
 
     def forward(self, **inputs) -> torch.Tensor:
         out = self.base(**inputs, output_hidden_states=True)
-        # 左填充时最后一个位置就是每条样本的最后一个 token
+        # With left padding, the last position is always the final token of each sample
         pooled = out.hidden_states[-1][:, -1]
         return self.head(pooled).squeeze(-1).float()
 
@@ -65,7 +68,7 @@ class Verifier(nn.Module):
 
 
 class Collator:
-    """把一批样本转成模型输入：每条样本两张截图（执行前、执行后）加一段文字。"""
+    """Convert a batch of samples into model inputs: two screenshots (before, after) plus text per sample."""
 
     def __init__(self, base_model: str, shot_roots: list[Path], max_pixels: int, with_message: bool = True):
         self.processor = AutoProcessor.from_pretrained(base_model)
@@ -87,7 +90,7 @@ class Collator:
         return self.encode(batch, images), labels
 
     def encode(self, batch: list[VerifierSample], images: list[list[Image.Image]]) -> dict:
-        """images 与 batch 一一对应，每条是 [执行前, 执行后]；在线服务直接传截图，不经过截图目录。"""
+        """`images` aligns 1:1 with `batch`, each being [before, after]; online serving passes images directly."""
         texts = []
         for s in batch:
             prompt = build_prompt(s, self.with_message)

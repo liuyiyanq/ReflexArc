@@ -1,14 +1,14 @@
 {% extends "base.html" %}
-{% block title %}通知设置{% endblock %}
+{% block title %}Notification Settings{% endblock %}
 {% block content %}
 <form class="form" method="post" action="/settings">
   {% for k, label in notify.items() %}
   <div class="row"><span class="field-name">{{ label }}</span>
     <portal-switch name="{{ k }}" value="{{ p[k] }}"></portal-switch></div>
   {% endfor %}
-  <div class="row"><span class="field-name">界面语言</span>
+  <div class="row"><span class="field-name">Language</span>
     <portal-select name="language" value="{{ p.language }}" options="{{ languages | join('|') }}"></portal-select></div>
-  <div class="form-actions"><button class="btn btn-primary" type="submit">保存设置</button></div>
+  <div class="form-actions"><button class="btn btn-primary" type="submit">Save Settings</button></div>
 </form>
 {% endblock %}
 {% block script %}<script src="/static/components.js"></script>{% endblock %}

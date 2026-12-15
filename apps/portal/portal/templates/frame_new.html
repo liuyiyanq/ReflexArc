@@ -1,9 +1,9 @@
 {% extends "frame_base.html" %}
 {% block content %}
 <form class="form" method="post" action="/notices/frame">
-  <label for="n-title">标题</label><input id="n-title" name="title" maxlength="32">
-  <label for="n-body">正文</label><textarea id="n-body" name="body" rows="4"></textarea>
-  <label><input type="checkbox" name="publish" value="1"> 立即发布</label>
-  <div><button type="submit">保存公告</button></div>
+  <label for="n-title">Title</label><input id="n-title" name="title" maxlength="32">
+  <label for="n-body">Body</label><textarea id="n-body" name="body" rows="4"></textarea>
+  <label><input type="checkbox" name="publish" value="1"> Publish immediately</label>
+  <div><button type="submit">Save Notice</button></div>
 </form>
 {% endblock %}

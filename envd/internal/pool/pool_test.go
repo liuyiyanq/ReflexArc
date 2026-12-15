@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeBackend 记录调用次数，可以按实例注入失败.
+// fakeBackend counts operations and allows injecting per-slot failures.
 type fakeBackend struct {
 	mu          sync.Mutex
 	created     int
@@ -101,10 +101,10 @@ func TestNew(t *testing.T) {
 		backend Backend
 		wantErr bool
 	}{
-		{name: "合法", cfg: Config{Name: "a", MinIdle: 1, MaxSize: 2}, backend: newFake()},
-		{name: "backend 为空", cfg: Config{Name: "a", MaxSize: 1}, wantErr: true},
-		{name: "max_size 为 0", cfg: Config{Name: "a"}, backend: newFake(), wantErr: true},
-		{name: "min_idle 大于 max_size", cfg: Config{Name: "a", MinIdle: 3, MaxSize: 2}, backend: newFake(), wantErr: true},
+		{name: "valid", cfg: Config{Name: "a", MinIdle: 1, MaxSize: 2}, backend: newFake()},
+		{name: "nil backend", cfg: Config{Name: "a", MaxSize: 1}, wantErr: true},
+		{name: "zero max_size", cfg: Config{Name: "a"}, backend: newFake(), wantErr: true},
+		{name: "min_idle exceeds max_size", cfg: Config{Name: "a", MinIdle: 3, MaxSize: 2}, backend: newFake(), wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -117,27 +117,27 @@ func TestNew(t *testing.T) {
 	}
 }
 
-// TestPool_StateMachine 覆盖状态机的全部转移.
+// TestPool_StateMachine covers all state machine transitions.
 func TestPool_StateMachine(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("warming→idle→leased→resetting→idle", func(t *testing.T) {
+	t.Run("warming->idle->leased->resetting->idle", func(t *testing.T) {
 		b := newFake()
 		b.delay = 100 * time.Millisecond
 		p := newPool(t, Config{MinIdle: 1, MaxSize: 1}, b)
-		eventually(t, func() bool { return countState(p, StateWarming) == 1 }, "预热中")
-		eventually(t, func() bool { return countState(p, StateIdle) == 1 }, "预热完成进入空闲")
+		eventually(t, func() bool { return countState(p, StateWarming) == 1 }, "warming")
+		eventually(t, func() bool { return countState(p, StateIdle) == 1 }, "warmed up to idle")
 		l, err := p.Acquire(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, 1, countState(p, StateLeased))
 		require.NoError(t, p.Release(l.ID))
-		assert.Error(t, l.Ctx.Err(), "归还后租约 context 取消")
+		assert.Error(t, l.Ctx.Err(), "lease context canceled after release")
 		assert.Equal(t, 1, countState(p, StateResetting))
-		eventually(t, func() bool { return countState(p, StateIdle) == 1 }, "回收后回到空闲")
+		eventually(t, func() bool { return countState(p, StateIdle) == 1 }, "returned to idle after recycle")
 		assert.Equal(t, int64(1), p.Stats().Recycled)
 	})
 
-	t.Run("回收连续失败→quarantined→销毁并补位", func(t *testing.T) {
+	t.Run("repeated recycle failures -> quarantined -> destroy and replace", func(t *testing.T) {
 		b := newFake()
 		b.failRecycle = func(id int) bool { return id == 1 }
 		p := newPool(t, Config{MinIdle: 1, MaxSize: 1, MaxFailures: 3}, b)
@@ -145,19 +145,19 @@ func TestPool_StateMachine(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, 1, l.Slot.ID)
 		require.NoError(t, p.Release(l.ID))
-		eventually(t, func() bool { return b.isDestroyed(1) }, "实例 1 被销毁")
-		eventually(t, func() bool { return countState(p, StateIdle) == 1 }, "补位实例就绪")
+		eventually(t, func() bool { return b.isDestroyed(1) }, "slot 1 destroyed")
+		eventually(t, func() bool { return countState(p, StateIdle) == 1 }, "replacement slot ready")
 		assert.Equal(t, int64(1), p.Stats().Quarantined)
 		l2, err := p.Acquire(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, 2, l2.Slot.ID)
-		assert.Equal(t, 1, l2.Slot.Index, "补位实例复用被剔除实例的槽位号")
+		assert.Equal(t, 1, l2.Slot.Index, "replacement reuses evicted slot index")
 		b.mu.Lock()
 		assert.Equal(t, 3, b.recycled)
 		b.mu.Unlock()
 	})
 
-	t.Run("回收失败次数未到上限会重试成功", func(t *testing.T) {
+	t.Run("recycle retries succeed below failure limit", func(t *testing.T) {
 		b := newFake()
 		var n atomic.Int32
 		b.failRecycle = func(int) bool { return n.Add(1) < 3 }
@@ -165,55 +165,55 @@ func TestPool_StateMachine(t *testing.T) {
 		l, err := p.Acquire(ctx)
 		require.NoError(t, err)
 		require.NoError(t, p.Release(l.ID))
-		eventually(t, func() bool { return countState(p, StateIdle) == 1 }, "第三次回收成功")
+		eventually(t, func() bool { return countState(p, StateIdle) == 1 }, "third recycle attempt succeeds")
 		assert.Equal(t, int64(0), p.Stats().Quarantined)
 	})
 
-	t.Run("创建失败→quarantined→重新创建", func(t *testing.T) {
+	t.Run("create failure -> quarantined -> recreate", func(t *testing.T) {
 		b := newFake()
 		b.failCreate = func(id int) bool { return id == 1 }
 		p := newPool(t, Config{MinIdle: 1, MaxSize: 1}, b)
 		time.Sleep(500 * time.Millisecond)
 		b.mu.Lock()
-		assert.Equal(t, 1, b.created, "退避期间不新建")
+		assert.Equal(t, 1, b.created, "no new creation during backoff")
 		b.mu.Unlock()
-		eventually(t, func() bool { return countState(p, StateIdle) == 1 }, "第二个实例就绪")
+		eventually(t, func() bool { return countState(p, StateIdle) == 1 }, "second slot ready")
 		assert.True(t, b.isDestroyed(1))
 		assert.Equal(t, int64(1), p.Stats().Quarantined)
 	})
 
-	t.Run("标记损坏的实例归还后直接剔除", func(t *testing.T) {
+	t.Run("broken slot is quarantined directly on release", func(t *testing.T) {
 		b := newFake()
 		p := newPool(t, Config{MinIdle: 1, MaxSize: 1}, b)
 		l, err := p.Acquire(ctx)
 		require.NoError(t, err)
 		require.NoError(t, p.MarkBroken(l.ID))
 		require.NoError(t, p.Release(l.ID))
-		eventually(t, func() bool { return b.isDestroyed(l.Slot.ID) }, "损坏实例被销毁")
-		eventually(t, func() bool { return countState(p, StateIdle) == 1 }, "补位")
+		eventually(t, func() bool { return b.isDestroyed(l.Slot.ID) }, "broken slot destroyed")
+		eventually(t, func() bool { return countState(p, StateIdle) == 1 }, "replaced")
 		b.mu.Lock()
-		assert.Equal(t, 0, b.recycled, "损坏实例不走回收")
+		assert.Equal(t, 0, b.recycled, "broken slot bypasses recycle")
 		b.mu.Unlock()
 	})
 }
 
-// TestPool_Lease 覆盖心跳续租、Worker 崩溃后租约过期回收、总时长上限.
+// TestPool_Lease covers heartbeat renewal, expiration reaping after worker crash, and MaxLease enforcement.
 func TestPool_Lease(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("没有心跳时租约过期，实例自动回到空闲", func(t *testing.T) {
+	t.Run("lease expires without heartbeat and returns instance to idle", func(t *testing.T) {
 		p := newPool(t, Config{MinIdle: 1, MaxSize: 1, LeaseTTL: 300 * time.Millisecond}, newFake())
 		l, err := p.Acquire(ctx)
 		require.NoError(t, err)
-		eventually(t, func() bool { return l.Ctx.Err() != nil }, "租约 context 被取消")
-		eventually(t, func() bool { return countState(p, StateIdle) == 1 }, "实例回到空闲")
+		eventually(t, func() bool { return l.Ctx.Err() != nil }, "lease context canceled")
+		eventually(t, func() bool { return countState(p, StateIdle) == 1 }, "instance returned to idle")
 		assert.Equal(t, int64(1), p.Stats().Expired)
 		assert.ErrorIs(t, p.Release(l.ID), ErrLeaseNotFound)
 		_, err = p.Heartbeat(l.ID)
 		assert.ErrorIs(t, err, ErrLeaseNotFound)
 	})
 
-	t.Run("持续心跳时租约不过期", func(t *testing.T) {
+	t.Run("lease stays alive with continuous heartbeats", func(t *testing.T) {
 		p := newPool(t, Config{MinIdle: 1, MaxSize: 1, LeaseTTL: 300 * time.Millisecond}, newFake())
 		l, err := p.Acquire(ctx)
 		require.NoError(t, err)
@@ -229,18 +229,18 @@ func TestPool_Lease(t *testing.T) {
 		assert.Equal(t, l, got)
 	})
 
-	t.Run("超过总时长上限即使有心跳也回收", func(t *testing.T) {
+	t.Run("lease reaped at MaxLease even with heartbeats", func(t *testing.T) {
 		p := newPool(t, Config{MinIdle: 1, MaxSize: 1, LeaseTTL: time.Second, MaxLease: 300 * time.Millisecond}, newFake())
 		l, err := p.Acquire(ctx)
 		require.NoError(t, err)
 		eventually(t, func() bool {
 			_, _ = p.Heartbeat(l.ID)
 			return l.Ctx.Err() != nil
-		}, "达到 MaxLease")
-		eventually(t, func() bool { return countState(p, StateIdle) == 1 }, "回到空闲")
+		}, "reached MaxLease")
+		eventually(t, func() bool { return countState(p, StateIdle) == 1 }, "returned to idle")
 	})
 
-	t.Run("旧租约 id 不能操作新租约", func(t *testing.T) {
+	t.Run("stale lease ID cannot affect new lease", func(t *testing.T) {
 		p := newPool(t, Config{MinIdle: 1, MaxSize: 1}, newFake())
 		l1, err := p.Acquire(ctx)
 		require.NoError(t, err)
@@ -256,7 +256,7 @@ func TestPool_Lease(t *testing.T) {
 }
 
 func TestPool_Acquire(t *testing.T) {
-	t.Run("达到上限时等待，超时返回 context 错误", func(t *testing.T) {
+	t.Run("waits at capacity and returns context error on timeout", func(t *testing.T) {
 		p := newPool(t, Config{MinIdle: 0, MaxSize: 1}, newFake())
 		l, err := p.Acquire(context.Background())
 		require.NoError(t, err)
@@ -277,11 +277,11 @@ func TestPool_Acquire(t *testing.T) {
 		case l2 := <-done:
 			assert.Equal(t, l.Slot.ID, l2.Slot.ID)
 		case <-time.After(3 * time.Second):
-			t.Fatal("归还后等待者没有拿到实例")
+			t.Fatal("waiter did not receive instance after release")
 		}
 	})
 
-	t.Run("多个等待者时并行预热", func(t *testing.T) {
+	t.Run("warms instances in parallel for multiple waiters", func(t *testing.T) {
 		b := newFake()
 		b.delay = 300 * time.Millisecond
 		p := newPool(t, Config{MinIdle: 0, MaxSize: 4}, b)
@@ -296,11 +296,11 @@ func TestPool_Acquire(t *testing.T) {
 			}()
 		}
 		wg.Wait()
-		assert.Less(t, time.Since(start), 900*time.Millisecond, "4 个实例应并行创建")
+		assert.Less(t, time.Since(start), 900*time.Millisecond, "4 instances should be created in parallel")
 		assert.Equal(t, 4, countState(p, StateLeased))
 	})
 
-	t.Run("并发租用不会把同一实例同时租给两方", func(t *testing.T) {
+	t.Run("concurrent acquires never lease the same instance twice", func(t *testing.T) {
 		p := newPool(t, Config{MinIdle: 2, MaxSize: 3}, newFake())
 		var inUse sync.Map
 		var wg sync.WaitGroup
@@ -314,7 +314,7 @@ func TestPool_Acquire(t *testing.T) {
 						return
 					}
 					_, dup := inUse.LoadOrStore(l.Slot.ID, true)
-					assert.False(t, dup, "实例 %d 被同时租出", l.Slot.ID)
+					assert.False(t, dup, "instance %d leased twice concurrently", l.Slot.ID)
 					time.Sleep(time.Millisecond)
 					inUse.Delete(l.Slot.ID)
 					assert.NoError(t, p.Release(l.ID))
@@ -326,7 +326,7 @@ func TestPool_Acquire(t *testing.T) {
 		for _, n := range p.Stats().ByState {
 			total += n
 		}
-		assert.LessOrEqual(t, total, 3, "实例总数不超过 MaxSize")
+		assert.LessOrEqual(t, total, 3, "total instances must not exceed MaxSize")
 	})
 }
 
@@ -336,10 +336,10 @@ func Test_createBackoff(t *testing.T) {
 		n    int
 		want time.Duration
 	}{
-		{name: "第一次失败", n: 1, want: time.Second},
-		{name: "逐次翻倍", n: 3, want: 4 * time.Second},
-		{name: "封顶 30s", n: 6, want: 30 * time.Second},
-		{name: "次数很大不溢出", n: 100, want: 30 * time.Second},
+		{name: "first failure", n: 1, want: time.Second},
+		{name: "exponential doubling", n: 3, want: 4 * time.Second},
+		{name: "capped at 30s", n: 6, want: 30 * time.Second},
+		{name: "large n does not overflow", n: 100, want: 30 * time.Second},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -352,15 +352,15 @@ func TestPool_Close(t *testing.T) {
 	b := newFake()
 	p, err := New(context.Background(), Config{Name: "shop", MinIdle: 2, MaxSize: 3}, b)
 	require.NoError(t, err)
-	eventually(t, func() bool { return countState(p, StateIdle) == 2 }, "预热两个")
+	eventually(t, func() bool { return countState(p, StateIdle) == 2 }, "two warmed up")
 	l, err := p.Acquire(context.Background())
 	require.NoError(t, err)
 	require.NoError(t, p.Close(context.Background()))
 	assert.Error(t, l.Ctx.Err())
 	for id := 1; id <= 2; id++ {
-		assert.True(t, b.isDestroyed(id), "实例 %d 应被销毁", id)
+		assert.True(t, b.isDestroyed(id), "instance %d should be destroyed", id)
 	}
 	_, err = p.Acquire(context.Background())
 	assert.ErrorIs(t, err, ErrClosed)
-	assert.NoError(t, p.Close(context.Background()), "重复关闭")
+	assert.NoError(t, p.Close(context.Background()), "repeated close")
 }

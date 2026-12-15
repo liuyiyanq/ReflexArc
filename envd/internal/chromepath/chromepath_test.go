@@ -20,9 +20,9 @@ func Test_playwrightChrome(t *testing.T) {
 		goos string
 		want string
 	}{
-		{name: "linux 找到 Playwright 缓存", goos: "linux", want: linux},
-		{name: "macOS 缓存不存在", goos: "darwin", want: ""},
-		{name: "不支持的系统", goos: "windows", want: ""},
+		{name: "linux finds Playwright cache", goos: "linux", want: linux},
+		{name: "macOS cache missing", goos: "darwin", want: ""},
+		{name: "unsupported OS", goos: "windows", want: ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -1,4 +1,4 @@
-// Package main 是 envd 环境服务的入口.
+// Package main is the entry point for the envd environment daemon.
 package main
 
 import (
@@ -35,9 +35,9 @@ import (
 )
 
 func main() {
-	cfgPath := flag.String("config", "configs/envd.dev.yaml", "配置文件路径")
+	cfgPath := flag.String("config", "configs/envd.dev.yaml", "path to config file")
 	flag.Parse()
-	// pkg/errors 的错误用 %+v 打印会带调用栈，日志里只保留单行的错误信息
+	// pkg/errors formats stack traces with %+v; keep only the single-line error message in logs.
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
 		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
 			if err, ok := a.Value.Any().(error); ok {
@@ -67,7 +67,7 @@ func run(cfgPath string) error {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(64)
-	// 定期换掉空闲连接，避免拿到被 MySQL 或网络断开的连接
+	// Recycle idle connections periodically to avoid picking up connections dropped by MySQL or the network.
 	db.SetConnMaxIdleTime(30 * time.Second)
 	db.SetConnMaxLifetime(5 * time.Minute)
 	redisOpts := &redis.Options{Addr: cfg.RedisAddr}
@@ -183,7 +183,7 @@ func run(cfgPath string) error {
 
 func bytesReader(b []byte) io.Reader { return bytes.NewReader(b) }
 
-// runnerFor 按池的配置选起 App 的方式：配了 app_cmd 就直接起进程，否则用 Docker.
+// runnerFor chooses how to start the app based on pool config: run directly as a process if app_cmd is set, otherwise use Docker.
 func runnerFor(pc PoolConfig, procs *instance.Process) instance.Runner {
 	if len(pc.AppCmd) > 0 {
 		return procs

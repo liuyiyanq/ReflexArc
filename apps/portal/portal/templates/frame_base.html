@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head><meta charset="utf-8"><link rel="stylesheet" href="/static/frame.css"></head>
 <body>
-  <div class="bar"><b>公告系统</b><a href="/notices/frame">公告列表</a><a href="/notices/frame/new">新建公告</a></div>
+  <div class="bar"><b>Notice Board</b><a href="/notices/frame">All Notices</a><a href="/notices/frame/new">New Notice</a></div>
   {% if msg %}<div class="toast" role="status">{{ msg }}</div>{% endif %}
   {% block content %}{% endblock %}
 </body>

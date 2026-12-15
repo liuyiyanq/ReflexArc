@@ -1,10 +1,10 @@
-"""视觉执行器：看截图输出坐标动作，经 envd 的 Step 执行，能处理 iframe、Canvas、Shadow DOM。
+"""Vision executor: outputs coordinate actions from screenshots via envd Step; handles iframes, Canvas, Shadow DOM.
 
-坐标系按模型配置（Role.coord）：
-  uitars   UI-TARS：模型输入图按 smart_resize（28 的倍数）缩放后的像素
-  norm1000 0–1000 归一化坐标（seed-2.0-mini、Qwen3-VL、qwen3.5-flash）
-  pixel    截图像素（GLM 系列）
-统一换算到截图像素后，再乘以 Observation.screenshot_scale 得到页面 CSS 像素。
+Coordinate system per model config (Role.coord):
+  uitars   UI-TARS: pixels in the model's smart_resize (multiple of 28) input image
+  norm1000 0-1000 normalized coordinates (seed-2.0-mini, Qwen3-VL, qwen3.5-flash)
+  pixel    screenshot pixels (GLM family)
+Coordinates are converted to screenshot pixels and multiplied by Observation.screenshot_scale for page CSS pixels.
 """
 
 import base64
@@ -43,7 +43,7 @@ wait()
 finished(content='xxx')
 
 ## Note
-- Use Chinese in `Thought` part.
+- Use English in `Thought` part.
 - Write a small plan and finally summarize your next action (with its target element) in one sentence in `Thought` part.
 
 ## User Instruction
@@ -51,25 +51,30 @@ finished(content='xxx')
 """
 
 COORD_HINT = {
-    "norm1000": "x、y 是 0 到 1000 的归一化坐标，左上角为 (0, 0)，右下角为 (1000, 1000)",
-    "pixel": "x、y 是截图上的像素坐标，截图宽 {w}、高 {h}",
+    "norm1000": (
+        "x and y are normalized coordinates from 0 to 1000, with (0, 0) at top-left and (1000, 1000) at bottom-right"
+    ),
+    "pixel": "x and y are pixel coordinates on the screenshot (width {w}, height {h})",
 }
 
-GENERIC_PROMPT = """你是一个图形界面操作代理，根据屏幕截图完成子目标。每次只做一个动作。
-输出格式（两行）：
-Thought: 一句话说明你要操作哪个元素
-Action: 下面动作之一
+GENERIC_PROMPT = """You are a GUI agent. Complete the subgoal based on the screenshot, performing one action at a time.
+Output format (two lines):
+Thought: one sentence describing which element you will interact with
+Action: one of the following actions
   click(x, y)              {coord}
-  type("文字")             向当前焦点输入框输入文字（先点击输入框）
-  hotkey("enter")          按键
-  scroll(x, y, "down")     在 (x, y) 处滚动，方向 up / down
-  finished("结论")         子目标已经完成时输出，结论写读到的信息或完成情况
-子目标：{instruction}
+  type("text")             type text into the currently focused input (click the input first)
+  hotkey("enter")          press a key
+  scroll(x, y, "down")     scroll at (x, y), direction up / down
+  finished("summary")      output when the subgoal is complete, stating the retrieved info or outcome
+Subgoal: {instruction}
 """
 
 CARD = ExecutorCard(
     name="vision",
-    description="看截图按坐标点击、输入、滚动；能处理 iframe、Canvas 图表和 Shadow DOM 组件，但比 jev 慢、贵",
+    description=(
+        "Clicks, types, and scrolls by coordinates from screenshots; handles iframes, Canvas charts, "
+        "and Shadow DOM components, but is slower and more expensive than jev"
+    ),
     est_step_latency_s=3.0,
     est_step_cost_usd=0.0003,
 )
@@ -84,7 +89,7 @@ class VisionAction:
 
 
 def smart_resize(h: int, w: int, factor: int = 28, min_px: int = 100 * 28 * 28, max_px: int = 16384 * 28 * 28):
-    """Qwen2-VL 系列的输入图缩放规则：边长取 factor 的倍数，像素数限制在 [min_px, max_px]。"""
+    """Qwen2-VL image resizing rule: round sides to multiples of factor with pixel count in [min_px, max_px]."""
     hb, wb = max(factor, round(h / factor) * factor), max(factor, round(w / factor) * factor)
     if hb * wb > max_px:
         beta = math.sqrt(h * w / max_px)
@@ -108,7 +113,7 @@ _NUM = re.compile(r"-?\d+(?:\.\d+)?")
 
 
 def parse_action(text: str) -> VisionAction | None:
-    """解析模型输出的最后一个 Action；兼容 UI-TARS 的 start_box、<point> 和普通 click(x, y) 写法。"""
+    """Parse the last Action in model output; supports UI-TARS start_box, <point>, and plain click(x, y) syntax."""
     action = text.split("Action:")[-1].strip() if "Action:" in text else text.strip()
     if m := re.search(r"finished\((?:content=)?['\"]?(.*?)['\"]?\)\s*$", action, re.S):
         return VisionAction(op="finished", text=m.group(1))
@@ -126,7 +131,7 @@ def parse_action(text: str) -> VisionAction | None:
     if m := (re.search(r"click\((.*)\)", action, re.S) or re.search(r"<point>([^<]*)</point>", action)):
         nums = _NUM.findall(m.group(1))
         if len(nums) >= 2:
-            # 给的是框 (x1,y1,x2,y2) 时取中心
+            # When given a bounding box (x1,y1,x2,y2), use its center
             if len(nums) >= 4:
                 return VisionAction(
                     op="click", x=(float(nums[0]) + float(nums[2])) / 2, y=(float(nums[1]) + float(nums[3])) / 2
@@ -155,7 +160,8 @@ class VisionExecutor:
         self.gateway = gateway
         self.role = role
         self.coord = gateway.cfg.roles[role].coord or "norm1000"
-        # 给 Planner 的观测截图只有 768 宽；视觉模型用全分辨率截图定位更准，经 CDP 直接截取
+        # Planner observation screenshots are only 768px wide;
+        # capture full-resolution screenshots over CDP for more accurate vision grounding
         self.full_res = full_res
 
     def prompt(self, subgoal: str, w: int, h: int) -> str:
@@ -191,7 +197,7 @@ class VisionExecutor:
             w, h = obs.screenshot_width, obs.screenshot_height
             text = self.prompt(req.subgoal, w, h)
             if history:
-                text += "\n已执行的动作：\n" + "\n".join(history)
+                text += "\nActions taken:\n" + "\n".join(history)
             image = "data:image/png;base64," + base64.b64encode(obs.screenshot).decode()
             r = await self.gateway.chat(
                 self.role,
@@ -206,7 +212,7 @@ class VisionExecutor:
             cost = add_cost(cost, r.cost())
             a = parse_action(r.text)
             if a is None:
-                history.append(f"{len(history) + 1}. 输出无法解析")
+                history.append(f"{len(history) + 1}. Unparseable output")
                 steps.append(PrimitiveStep(action="invalid", ok=False, error=r.text[:200], latency_s=r.latency_s))
                 continue
             if a.op == "finished":
@@ -216,11 +222,12 @@ class VisionExecutor:
             err = None
             try:
                 await env.step(step)
-                # UI-TARS 的约定：输入内容以换行结尾表示输入后回车
+                # UI-TARS convention: a trailing newline in typed text means press Enter afterward
                 if a.op == "type" and a.text.endswith("\n"):
                     await env.step(pb.Action(key=pb.Key(key="Enter")))
             except grpc.aio.AioRpcError as e:
-                # 动作参数不合法（如未知按键）写进历史，交给模型下一步处理；其他错误交给 Gateway 处理
+                # Record invalid action arguments (e.g., unknown key) in history for the model;
+                # let Gateway handle other errors
                 if e.code() != grpc.StatusCode.INVALID_ARGUMENT:
                     raise
                 err = (e.details() or "")[:120]
@@ -237,8 +244,10 @@ class VisionExecutor:
                 )
             )
             raw = f"({a.x:g},{a.y:g})" if a.x is not None else repr(a.text)
-            history.append(f"{len(history) + 1}. {a.op}{raw}" + (f" -> 失败：{err}" if err else ""))
-        return ExecResult(status="step_limit", message=f"{req.max_steps} 步内没有完成", steps=steps, cost=cost)
+            history.append(f"{len(history) + 1}. {a.op}{raw}" + (f" -> Failed: {err}" if err else ""))
+        return ExecResult(
+            status="step_limit", message=f"Not completed within {req.max_steps} steps", steps=steps, cost=cost
+        )
 
     def to_step(self, a: VisionAction, obs: pb.Observation) -> pb.Action:
         scale = obs.screenshot_scale or 1.0

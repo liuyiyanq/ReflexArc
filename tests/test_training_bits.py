@@ -1,6 +1,6 @@
-"""训练相关的纯逻辑单测：奖励函数、Verifier 指标与校准、SFT 对话构造与损失掩码。
+"""Pure-logic unit tests for training components: reward function, Verifier metrics/calibration, and SFT masks.
 
-依赖 torch 的部分在没装 train 依赖（CI）时跳过。
+Parts depending on torch are skipped when the `train` extra is not installed (e.g., CI).
 """
 
 import pytest
@@ -36,7 +36,7 @@ def ep(task="t", success=True, steps=3, usd=0.002, executor="dom", invalid=0, en
             verifier=VerifierOutput(p_done=0.9, milestone_probs=probs or {}),
         )
     ]
-    turns += [PlannerTurn(observation_ref="x", raw_action="乱写") for _ in range(invalid)]
+    turns += [PlannerTurn(observation_ref="x", raw_action="garbage") for _ in range(invalid)]
     return Episode(
         episode_id="e",
         task_id=task,
@@ -70,9 +70,9 @@ def test_reward_terms() -> None:
     cfg = RewardConfig()
     lat = LatencyModel(step_s={"dom": 2.0, "vision": 5.0}, planner_turn_s=1.0)
     refs = References(t_ref={"t": 7.0}, c_ref={"t": 0.002})
-    # 与基线同样耗时、同样花费：1 − 0.1 − 0.1
+    # Same duration and cost as baseline: 1 - 0.1 - 0.1
     assert reward(ep(), cfg, lat, refs) == pytest.approx(0.8)
-    # 里程碑全部达成再加 α：默认看 envd 的里程碑，也可以改看 Verifier 的里程碑概率
+    # Full milestone completion adds alpha: uses envd milestones by default, or Verifier milestone probs
     reached = ep()
     reached.turns[0].milestones_after = {"a": True, "b": False}
     reached.turns.append(reached.turns[0].model_copy(update={"milestones_after": {"a": False, "b": True}}))
@@ -81,10 +81,10 @@ def test_reward_terms() -> None:
     vcfg = RewardConfig(milestone_source="verifier")
     assert reward(ep(probs={"a": 0.9, "b": 0.7}), vcfg, lat, refs) == pytest.approx(0.9)
     assert reward(ep(probs={"a": 0.9, "b": 0.7}), cfg, lat, refs) == pytest.approx(0.8)
-    # 更快更省得分更高；超过基线 2 倍封顶
+    # Faster and cheaper scores higher; penalties cap at 2x baseline
     assert reward(ep(steps=1, usd=0.001), cfg, lat, refs) > 0.8
     assert reward(ep(steps=100, usd=1.0), cfg, lat, refs) == pytest.approx(1 - 0.2 - 0.2)
-    # 格式错误惩罚有上限；失败轨迹的最高分低于成功轨迹的最低分
+    # Format penalty is capped; best failed episode still scores below worst successful episode
     worst_success = reward(ep(steps=100, usd=1.0, invalid=10), cfg, lat, refs)
     best_failure = reward(ep(success=False, steps=1, usd=0.0, probs={"a": 1.0}), vcfg, lat, refs)
     assert worst_success == pytest.approx(0.5) and best_failure < worst_success
@@ -118,7 +118,7 @@ def test_verifier_metrics() -> None:
     m = metrics([0.9, 0.8, 0.2, 0.7], [1, 0, 0, 1], 0.5)
     assert m["accuracy"] == 0.75 and m["false_complete_rate"] == 0.5
     assert ece([1.0, 0.0], [1, 0]) == 0.0
-    # 过度自信的 logit：校准后温度大于 1
+    # Overconfident logits: fitted temperature should be > 1
     logits = torch.tensor([6.0, 6.0, -6.0, -6.0, 6.0, -6.0])
     labels = torch.tensor([1.0, 0.0, 0.0, 1.0, 1.0, 0.0])
     assert fit_temperature(logits, labels) > 1.0
@@ -144,12 +144,12 @@ def test_eval_report() -> None:
         s("step_limit", "teacher", 1),
         s("step_limit", "teacher", 1),
     ]
-    # 最后一条正样本 logit 为负，判错
+    # Last positive sample has negative logit -> misclassified
     r = eval_report(samples, torch.tensor([5.0, -5.0, 5.0, -0.5]), 2.0, 0.5)
     assert r["calibrated"]["n"] == 4 and r["calibrated"]["accuracy"] == 0.75
     assert set(r["by_source"]) == {"task", "teacher"} and r["by_source"]["teacher"]["n"] == 3
     assert r["step_limit_teacher_done"]["n"] == 2 and r["step_limit_teacher_done"]["accuracy"] == 0.5
-    # 直接信执行器：误报完成的负样本和超步数的正样本都判错
+    # Blindly trusting executor: false-complete negative and step_limit positives are all wrong
     assert r["trust_executor"]["accuracy"] == 0.25
 
 
@@ -170,15 +170,15 @@ def test_sft_conversation_and_mask() -> None:
 
     cards = [ExecutorCard(name="dom", description="d")]
     good = ep()
-    good.turns[0].prompt_text = "任务：发货"
+    good.turns[0].prompt_text = "Task: Ship"
     conv = conversation(good, cards)
     assert [m["role"] for m in conv["messages"]] == ["system", "user", "assistant"]
     assert conv["images"] == ["x"] and conv["messages"][1]["content"][-1] == {"type": "image"}, (
-        "先文字后截图，与 RL 一致"
+        "text before screenshot, matching RL"
     )
     assert conversation(ep(success=False), cards) is None
-    assert conversation(ep(), cards) is None, "缺输入文字的轨迹不要"
-    # 1 2 3 是 “<|im_start|>assistant\n”，9 是 <|im_end|>
+    assert conversation(ep(), cards) is None, "drop episodes missing prompt text"
+    # 1 2 3 represents "<|im_start|>assistant\n", and 9 represents <|im_end|>
     ids = [7, 1, 2, 3, 5, 6, 9, 8, 1, 2, 3, 4, 9]
     assert assistant_mask(ids, [1, 2, 3], 9) == [0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1]
 
@@ -189,7 +189,19 @@ def test_build_prompt(with_message: bool) -> None:
     from reflexarc.verifier.labels import VerifierSample
     from reflexarc.verifier.model import build_prompt
 
-    s = VerifierSample("i", "e", 0, "t", "改优先级", "改为低", "jev", "claimed_done", "已成功改为低", "a", "b")
+    s = VerifierSample(
+        "i",
+        "e",
+        0,
+        "t",
+        "Change priority",
+        "Set to Low",
+        "jev",
+        "claimed_done",
+        "Successfully changed to Low",
+        "a",
+        "b",
+    )
     prompt = build_prompt(s, with_message)
-    assert "执行器自报：claimed_done" in prompt
-    assert ("已成功改为低" in prompt) is with_message
+    assert "Executor self-report: claimed_done" in prompt
+    assert ("Successfully changed to Low" in prompt) is with_message

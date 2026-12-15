@@ -52,7 +52,7 @@ def test_summarize_and_render() -> None:
         ep("a.x.2", True, 20, ["vision"], 0.003, 0.7),
         ep("a.x.2", False, 5, [], 0.0, 4.0, env_fail=True),
     ]
-    s = summarize("规则路由", eps, TASKS)
+    s = summarize("rule-router", eps, TASKS)
     assert (s.success, s.episodes) == (2, 4)
     assert s.wall_p50 == 15 and s.wall_p90 == 30
     assert s.cost_total_usd == pytest.approx(0.008) and s.cost_mean_usd == pytest.approx(0.002)
@@ -62,9 +62,9 @@ def test_summarize_and_render() -> None:
     assert s.by_tag == {"form": (2, 4), "modal": (1, 2)}
     assert s.by_task == {"a.x.1": (1, 2), "a.x.2": (1, 2)}
 
-    md = render_markdown("M2 基线报告", [s], {"任务集": "2 个任务"})
-    assert md.startswith("# M2 基线报告")
-    assert "| 规则路由 | 2/4（50%） |" in md
-    assert "| 2/4（50%） | 2/4（50%）" not in md
+    md = render_markdown("M2 Baseline Report", [s], {"Task set": "2 tasks"})
+    assert md.startswith("# M2 Baseline Report")
+    assert "| rule-router | 2/4 (50%) |" in md
+    assert "| 2/4 (50%) | 2/4 (50%)" not in md
     assert "| modal | 1/2 |" in md and "| a.x.2 | 1/2 |" in md
-    assert "| 2/4（50%） | 15%–85% | 15.0s | 30.0s | $0.0020 | 2/4（50%） | 1.10s / 4.00s | 1 |" in md
+    assert "| 2/4 (50%) | 15%–85% | 15.0s | 30.0s | $0.0020 | 2/4 (50%) | 1.10s / 4.00s | 1 |" in md

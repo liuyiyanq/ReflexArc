@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}{{ day | cn_day }}访问量{% endblock %}
+{% block title %}{{ day | short_day }} Visits{% endblock %}
 {% block content %}
 <table class="narrow-table">
-  <thead><tr><th>渠道</th><th>访问量</th></tr></thead>
+  <thead><tr><th>Channel</th><th>Visits</th></tr></thead>
   <tbody>{% for c, pv in rows %}<tr><td>{{ c }}</td><td>{{ pv }}</td></tr>{% endfor %}
-  <tr class="total"><td>合计</td><td>{{ total }}</td></tr></tbody>
+  <tr class="total"><td>Total</td><td>{{ total }}</td></tr></tbody>
 </table>
-<p><a href="/">返回首页</a></p>
+<p><a href="/">Back to Home</a></p>
 {% endblock %}

@@ -1,7 +1,8 @@
-"""内容管理：文章列表和标题是普通 DOM；正文编辑器在同源 iframe 里，标签、分类、发布、首页推荐是封闭 Shadow DOM 组件。
+"""Content management: article list and title use standard DOM; the body editor lives in a same-origin iframe,
+while tags, category, publish status, and featured controls are closed Shadow DOM components.
 
-启动：uvicorn cms.app:create_app --factory
-环境变量：DATABASE_URL、RESET_TOKEN；REDIS_URL 可选，本应用不使用 Redis。
+Start: uvicorn cms.app:create_app --factory
+Env vars: DATABASE_URL, RESET_TOKEN; REDIS_URL is optional (unused by this app).
 """
 
 import hmac
@@ -23,11 +24,11 @@ from cms.fixture import CATEGORIES
 from cms.schema import articles
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
-STATUS = {"draft": "草稿", "published": "已发布"}
-MESSAGES = {"saved": "文章已保存", "created": "文章已创建", "deleted": "文章已删除"}
+STATUS = {"draft": "Draft", "published": "Published"}
+MESSAGES = {"saved": "Article saved", "created": "Article created", "deleted": "Article deleted"}
 templates.env.globals.update(STATUS=STATUS)
 
-# 正文只保留编辑器能产生的标签（去掉属性），防止保存进脚本或奇怪的 HTML
+# Keep only tags that the editor can emit (stripping attributes) to prevent scripts or malformed HTML
 _ALLOWED = {"p", "br", "hr", "b", "strong", "i", "em", "h2", "h3", "ul", "ol", "li"}
 _TAG = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9]*)[^>]*>")
 
@@ -44,7 +45,7 @@ def clean_body(html: str) -> str:
 
 def clean_tags(raw: str) -> str:
     seen: list[str] = []
-    for t in raw.replace("，", ",").split(","):
+    for t in raw.replace("\uff0c", ",").split(","):
         t = t.strip()[:16]
         if t and t not in seen:
             seen.append(t)
@@ -68,7 +69,7 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
     def get_article(conn, article_id: int):
         row = conn.execute(select(articles).where(articles.c.id == article_id)).mappings().first()
         if row is None:
-            raise HTTPException(404, "文章不存在")
+            raise HTTPException(404, "Article not found")
         return row
 
     @app.exception_handler(StarletteHTTPException)
@@ -117,9 +118,9 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
     def values(title: str, category: str, tags: str, status: str, featured: str, body: str) -> dict:
         title = title.strip()
         if not title:
-            raise HTTPException(400, "请填写标题")
+            raise HTTPException(400, "Title is required")
         if category not in CATEGORIES:
-            raise HTTPException(400, "分类不合法")
+            raise HTTPException(400, "Invalid category")
         return {
             "title": title[:64],
             "category": category,
@@ -179,7 +180,7 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
         try:
             frozen["now"] = datetime.fromisoformat(now) if now else None
         except ValueError as e:
-            raise HTTPException(400, "now 须为 ISO 8601 时间") from e
+            raise HTTPException(400, "now must be an ISO 8601 timestamp") from e
         return {"ok": True}
 
     @app.get("/__health")

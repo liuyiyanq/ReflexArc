@@ -1,9 +1,9 @@
 {% extends "kb_base.html" %}
 {% block content %}
 <form class="form" method="post" action="/kb/frame">
-  <label for="a-title">标题</label><input id="a-title" name="title" maxlength="32">
-  <label for="a-body">正文</label><textarea id="a-body" name="body" rows="4"></textarea>
-  <label><input type="checkbox" name="publish" value="1"> 立即发布</label>
-  <div><button type="submit">保存文章</button></div>
+  <label for="a-title">Title</label><input id="a-title" name="title" maxlength="32">
+  <label for="a-body">Body</label><textarea id="a-body" name="body" rows="4"></textarea>
+  <label><input type="checkbox" name="publish" value="1"> Publish immediately</label>
+  <div><button type="submit">Save Article</button></div>
 </form>
 {% endblock %}

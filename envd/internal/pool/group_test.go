@@ -37,7 +37,7 @@ func TestGroup_Acquire(t *testing.T) {
 		name string
 		run  func(t *testing.T, ctx context.Context)
 	}{
-		{"未启动的池仍有保底容量", func(t *testing.T, ctx context.Context) {
+		{"unstarted pool still keeps reserved capacity", func(t *testing.T, ctx context.Context) {
 			g := NewGroup(3)
 			a := newPool(t, Config{Name: "a", MaxSize: 3, Reserved: 1, Group: g}, newFake())
 			b := newPool(t, Config{Name: "b", MaxSize: 3, Reserved: 1, Group: g}, newFake())
@@ -53,7 +53,7 @@ func TestGroup_Acquire(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, 3, l.Slot.Index)
 		}},
-		{"同应用后进先出，跨应用淘汰最久空闲实例", func(t *testing.T, ctx context.Context) {
+		{"LIFO within same app, evict oldest idle across apps", func(t *testing.T, ctx context.Context) {
 			g := NewGroup(5)
 			backend := newFake()
 			a := newPool(t, Config{Name: "a", MaxSize: 3, Reserved: 1, Group: g}, backend)
@@ -68,18 +68,18 @@ func TestGroup_Acquire(t *testing.T) {
 			lease(b)
 			lease(c)
 			require.NoError(t, a.Release(first.ID))
-			eventually(t, func() bool { return countState(a, StateIdle) == 1 }, "最早归还")
+			eventually(t, func() bool { return countState(a, StateIdle) == 1 }, "first released")
 			require.NoError(t, b.Release(other.ID))
-			eventually(t, func() bool { return countState(b, StateIdle) == 1 }, "另一池也可淘汰")
+			eventually(t, func() bool { return countState(b, StateIdle) == 1 }, "other pool also evictable")
 			require.NoError(t, a.Release(last.ID))
-			eventually(t, func() bool { return countState(a, StateIdle) == 2 }, "最后归还")
+			eventually(t, func() bool { return countState(a, StateIdle) == 2 }, "last released")
 			assert.Equal(t, last.Slot.ID, lease(a).Slot.ID)
 			assert.Equal(t, first.Slot.Index, lease(c).Slot.Index)
 			assert.True(t, backend.isDestroyed(first.Slot.ID))
 			assert.Equal(t, 1, countState(b, StateIdle))
 			assert.Zero(t, a.Stats().Quarantined)
 		}},
-		{"销毁期间及销毁失败后不复用槽位", func(t *testing.T, ctx context.Context) {
+		{"slot not reused while destroying or after destroy failure", func(t *testing.T, ctx context.Context) {
 			g := NewGroup(1)
 			backend := &blockedDestroy{newFake(), make(chan struct{}), make(chan struct{})}
 			a := newPool(t, Config{Name: "a", MaxSize: 1, Group: g, OpTimeout: time.Second}, backend)
@@ -94,12 +94,12 @@ func TestGroup_Acquire(t *testing.T) {
 			select {
 			case <-backend.started:
 			case <-ctx.Done():
-				t.Fatal("未触发淘汰")
+				t.Fatal("eviction not triggered")
 			}
 			assert.Equal(t, 1, countState(a, StateEvicting))
 			assert.Empty(t, b.Stats().ByState)
 			close(backend.release)
-			eventually(t, func() bool { return countState(a, StateQuarantined) == 1 }, "失败后隔离")
+			eventually(t, func() bool { return countState(a, StateQuarantined) == 1 }, "quarantined on failure")
 			cancel()
 			assert.ErrorIs(t, <-result, context.Canceled)
 			assert.Empty(t, b.Stats().ByState)
@@ -107,7 +107,7 @@ func TestGroup_Acquire(t *testing.T) {
 			_, err = b.Acquire(ctx)
 			assert.NoError(t, err)
 		}},
-		{"跨池并发租用不重复分配槽位", func(t *testing.T, ctx context.Context) {
+		{"concurrent cross-pool acquires never double-allocate slots", func(t *testing.T, ctx context.Context) {
 			g := NewGroup(4)
 			pools := []*Pool{}
 			for _, name := range []string{"a", "b", "c"} {

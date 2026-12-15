@@ -19,7 +19,7 @@ import (
 	"github.com/liuyiyanq/ReflexArc/envd/internal/testutil"
 )
 
-// leftoverProcesses 统计命令行里带有 dataDir 的进程数.
+// leftoverProcesses counts processes whose command line contains dataDir.
 func leftoverProcesses(t *testing.T, dataDir string) int {
 	t.Helper()
 	out, err := exec.Command("ps", "-axo", "command").Output()
@@ -60,15 +60,15 @@ func TestLaunch(t *testing.T) {
 		url  string
 		want string
 	}{
-		{name: "能访问 App", url: app.URL + "/", want: "ok"},
-		{name: "白名单外的地址被拦截", url: other.URL + "/", want: BlockedBody},
-		{name: "外网被拦截", url: "http://example.com/", want: BlockedBody},
+		{name: "can reach app", url: app.URL + "/", want: "ok"},
+		{name: "non-allowlisted host blocked", url: other.URL + "/", want: BlockedBody},
+		{name: "external internet blocked", url: "http://example.com/", want: BlockedBody},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// 被拦截时 Chromium 可能直接报导航错误（如 HTTPS 升级后的 CONNECT 被拒），也算拦截成功
+			// Chromium may surface a direct navigation error when blocked (e.g., rejected CONNECT after HTTPS upgrade); treat that as blocked too.
 			if err := chromedp.Do(tabCtx, chromedp.Navigate(tt.url)); err != nil {
-				assert.Equal(t, BlockedBody, tt.want, "导航失败：%v", err)
+				assert.Equal(t, BlockedBody, tt.want, "navigation failed: %v", err)
 				return
 			}
 			body, err := chromedp.Run(tabCtx, chromedp.Text("body"))
@@ -77,11 +77,11 @@ func TestLaunch(t *testing.T) {
 		})
 	}
 
-	t.Run("时区、语言和窗口大小固定", func(t *testing.T) {
+	t.Run("fixed timezone, language, and viewport size", func(t *testing.T) {
 		got, err := chromedp.Run(tabCtx, chromedp.Evaluate[[]any](
 			`[Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.language, window.innerWidth, window.innerHeight]`))
 		require.NoError(t, err)
-		assert.Equal(t, []any{"Asia/Shanghai", "zh-CN", float64(1280), float64(800)}, got)
+		assert.Equal(t, []any{"Asia/Shanghai", "en-US", float64(1280), float64(800)}, got)
 	})
 
 	dataDir := b.DataDir
@@ -90,7 +90,7 @@ func TestLaunch(t *testing.T) {
 	assert.NoDirExists(t, dataDir)
 }
 
-// TestLaunch_Cycles 反复启动、回收，检查没有残留进程；ENVD_LONG=1 时跑满 100 次.
+// TestLaunch_Cycles repeatedly launches and closes Chromium, asserting no leftover processes; runs 100 cycles when ENVD_LONG=1.
 func TestLaunch_Cycles(t *testing.T) {
 	cfg := DefaultLaunchConfig(testutil.ChromePath(t), t.TempDir())
 	n := 3
@@ -101,7 +101,7 @@ func TestLaunch_Cycles(t *testing.T) {
 		b, err := Launch(context.Background(), cfg, "127.0.0.1:1")
 		require.NoError(t, err)
 		require.NoError(t, b.Close())
-		require.Equal(t, 0, leftoverProcesses(t, b.DataDir), "第 %d 次回收后有残留进程", i)
+		require.Equal(t, 0, leftoverProcesses(t, b.DataDir), "leftover processes after cycle %d", i)
 	}
 	entries, err := os.ReadDir(cfg.WorkDir)
 	require.NoError(t, err)
@@ -116,9 +116,9 @@ func Test_chromeArgs(t *testing.T) {
 		wantHeadless  bool
 		wantNoSandbox bool
 	}{
-		{name: "默认", headless: true, wantHeadless: true},
-		{name: "root 下关沙箱", headless: true, noSandbox: true, wantHeadless: true, wantNoSandbox: true},
-		{name: "有界面", headless: false},
+		{name: "default", headless: true, wantHeadless: true},
+		{name: "no-sandbox as root", headless: true, noSandbox: true, wantHeadless: true, wantNoSandbox: true},
+		{name: "headed", headless: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -1,10 +1,10 @@
-"""应用入口：首页、店铺设置、内部接口，以及各模块路由的组装。
+"""Application entry point: dashboard, shop settings, internal endpoints, and module router assembly.
 
-启动：uvicorn shop_admin.app:create_app --factory
-环境变量：
-  DATABASE_URL  SQLAlchemy 连接串，如 mysql+pymysql://root:pw@mysql:3306/env_1
-  REDIS_URL     如 redis://redis:6379/1，每个环境实例独占一个 db
-  RESET_TOKEN   调用 /__reset 时要带的 X-Reset-Token；为空时 /__reset 不可用
+Run: uvicorn shop_admin.app:create_app --factory
+Environment variables:
+  DATABASE_URL  SQLAlchemy connection URL, e.g. mysql+pymysql://root:pw@mysql:3306/env_1
+  REDIS_URL     e.g. redis://redis:6379/1, each environment instance uses a dedicated DB
+  RESET_TOKEN   Required in X-Reset-Token when calling /__reset; disables /__reset if empty
 """
 
 import hmac
@@ -28,7 +28,7 @@ from shop_admin.state import AppState
 from shop_admin.web import app_state, engine, redirect, redis_client, render
 
 SETTINGS_KEY = "shop:settings"
-DEFAULT_SETTINGS = {"shop_name": "示例小店", "notify_email": "", "notify_sms": "1", "notify_app": "1"}
+DEFAULT_SETTINGS = {"shop_name": "Demo Shop", "notify_email": "", "notify_sms": "1", "notify_app": "1"}
 
 
 def create_app(db: Engine | None = None, redis: Redis | None = None, reset_token: str | None = None) -> FastAPI:
@@ -72,9 +72,9 @@ def create_app(db: Engine | None = None, redis: Redis | None = None, reset_token
         }
         errors = {}
         if not values["shop_name"]:
-            errors["shop_name"] = "请填写店铺名称"
+            errors["shop_name"] = "Please enter a shop name"
         if values["notify_email"] and "@" not in values["notify_email"]:
-            errors["notify_email"] = "邮箱格式不正确"
+            errors["notify_email"] = "Invalid email format"
         if errors:
             return render(request, "settings.html", 400, settings=values, errors=errors)
         redis_client(request).hset(SETTINGS_KEY, mapping=values)
@@ -86,7 +86,7 @@ def create_app(db: Engine | None = None, redis: Redis | None = None, reset_token
         try:
             frozen = datetime.fromisoformat(now) if now else None
         except ValueError as e:
-            raise HTTPException(400, "now 须为 ISO 8601 时间") from e
+            raise HTTPException(400, "now must be an ISO 8601 datetime") from e
         app_state(request).reset(seed, frozen)
         return {"ok": True}
 
@@ -104,7 +104,7 @@ def create_app(db: Engine | None = None, redis: Redis | None = None, reset_token
 
 
 def check_reset_token(request: Request) -> None:
-    """/__reset 只给 envd 用：浏览器拿不到 token，访问时和不存在的路径一样返回 404。"""
+    """/__reset is only for envd: browsers do not have the token and receive 404 like any missing route."""
     expected = request.app.state.reset_token
     got = request.headers.get("X-Reset-Token", "")
     if not expected or not hmac.compare_digest(expected, got):

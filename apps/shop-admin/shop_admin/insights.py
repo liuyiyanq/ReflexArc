@@ -1,4 +1,4 @@
-"""销量统计（Canvas 柱状图 + 当天订单明细表）和物流设置（封闭 Shadow DOM 控件）。"""
+"""Sales analytics (Canvas bar chart + daily order breakdown) and shipping settings (closed Shadow DOM controls)."""
 
 from datetime import date, datetime, timedelta
 
@@ -11,10 +11,15 @@ from shop_admin.web import ORDER_STATUS, app_state, engine, redirect, redis_clie
 router = APIRouter()
 
 SHIPPING_KEY = "shop:shipping"
-CARRIERS = ["顺丰速运", "中通快递", "圆通速递", "京东物流"]
-THRESHOLDS = ["不包邮", "满 99 元", "满 199 元", "满 299 元"]
-SWITCHES = {"auto_refund": "小额退款自动同意", "auto_offshelf": "缺货自动下架"}
-DEFAULT_SHIPPING = {"carrier": "中通快递", "free_threshold": "满 99 元", "auto_refund": "off", "auto_offshelf": "on"}
+CARRIERS = ["SF Express", "ZTO Express", "YTO Express", "JD Logistics"]
+THRESHOLDS = ["No Free Shipping", "Over 99 CNY", "Over 199 CNY", "Over 299 CNY"]
+SWITCHES = {"auto_refund": "Auto-approve small refunds", "auto_offshelf": "Auto-unlist out-of-stock"}
+DEFAULT_SHIPPING = {
+    "carrier": "ZTO Express",
+    "free_threshold": "Over 99 CNY",
+    "auto_refund": "off",
+    "auto_offshelf": "on",
+}
 DAYS = 14
 
 
@@ -47,7 +52,7 @@ def sales_day(request: Request, day: str):
     try:
         d = date.fromisoformat(day)
     except ValueError as e:
-        raise HTTPException(404, "日期不合法") from e
+        raise HTTPException(404, "Invalid date") from e
     lo = datetime.combine(d, datetime.min.time())
     with engine(request).connect() as conn:
         rows = (
@@ -75,7 +80,7 @@ async def save_shipping(request: Request):
     form = await request.form()
     values = {"carrier": str(form.get("carrier", "")), "free_threshold": str(form.get("free_threshold", ""))}
     if values["carrier"] not in CARRIERS or values["free_threshold"] not in THRESHOLDS:
-        raise HTTPException(400, "物流设置不合法")
+        raise HTTPException(400, "Invalid shipping settings")
     for k in SWITCHES:
         values[k] = "on" if form.get(k) == "on" else "off"
     redis_client(request).hset(SHIPPING_KEY, mapping=values)

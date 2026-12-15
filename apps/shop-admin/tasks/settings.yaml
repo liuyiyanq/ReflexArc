@@ -1,8 +1,8 @@
-# 店铺设置：存在 Redis 的 shop:settings 哈希里。fixture 的通知邮箱是 service@yuejia.example.com，短信和 App 推送都开着。
+# Shop settings: stored in the Redis hash shop:settings. The fixture starts with email service@yuejia.example.com and both SMS and App Push enabled.
 - id: shop.settings.notify_026
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 把店铺的通知邮箱改为 ops@yuejia.example.com，并关闭短信通知，App 推送保持开启。
+  instruction: Change the shop's notification email to ops@yuejia.example.com, turn off SMS notifications, and keep App Push enabled.
   start_url: /
   max_turns: 10
   tags: [settings, form, checkbox]
@@ -17,7 +17,7 @@
 - id: shop.settings.rename_027
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 把店铺名称改为“悦家生活官方店”，其他设置不要改动。
+  instruction: 'Change the shop name to "Yuejia Home Official Store" without modifying any other settings.'
   start_url: /
   max_turns: 8
   tags: [settings, form]
@@ -25,6 +25,6 @@
     - id: open_settings
       check: {type: url_match, pattern: "^/settings"}
   checks:
-    - {type: redis, key: "shop:settings", field: shop_name, expect: 悦家生活官方店}
+    - {type: redis, key: "shop:settings", field: shop_name, expect: "Yuejia Home Official Store"}
     - {type: redis, key: "shop:settings", field: notify_email, expect: service@yuejia.example.com}
     - {type: redis, key: "shop:settings", field: notify_sms, expect: "1"}

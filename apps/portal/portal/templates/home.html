@@ -1,20 +1,20 @@
 {% extends "base.html" %}
-{% block title %}首页{% endblock %}
+{% block title %}Home{% endblock %}
 {% block content %}
 <div class="home">
   <section class="panel">
-    <h2>上周访问量</h2>
-    <p class="hint">点击柱子查看当天各渠道的访问量。</p>
+    <h2>Last Week's Visits</h2>
+    <p class="hint">Click a bar to view that day's traffic breakdown by channel.</p>
     <canvas id="visits-chart" width="720" height="320" data-series='{{ series | tojson }}'></canvas>
   </section>
   <aside class="side-col">
     <section class="panel">
-      <h2>置顶公告</h2>
-      <ul class="plain">{% for t in pinned %}<li>{{ t }}</li>{% else %}<li class="empty">暂无置顶公告</li>{% endfor %}</ul>
+      <h2>Pinned Notices</h2>
+      <ul class="plain">{% for t in pinned %}<li>{{ t }}</li>{% else %}<li class="empty">No pinned notices</li>{% endfor %}</ul>
     </section>
     <section class="panel">
-      <h2>我今天的会议</h2>
-      <ul class="plain">{% for b in mine %}<li>{{ b.start_hour }}:00 {{ b.room }} {{ b.title }}</li>{% else %}<li class="empty">今天没有会议</li>{% endfor %}</ul>
+      <h2>My Meetings Today</h2>
+      <ul class="plain">{% for b in mine %}<li>{{ b.start_hour }}:00 {{ b.room }} {{ b.title }}</li>{% else %}<li class="empty">No meetings today</li>{% endfor %}</ul>
     </section>
   </aside>
 </div>

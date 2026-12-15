@@ -1,4 +1,4 @@
-"""读取任务定义（apps/<app>/tasks/*.yaml）里 rollout 需要的字段；完整校验由 envd 负责。"""
+"""Load rollout-relevant fields from task definitions (apps/<app>/tasks/*.yaml); full validation is handled by envd."""
 
 from dataclasses import dataclass
 from pathlib import Path

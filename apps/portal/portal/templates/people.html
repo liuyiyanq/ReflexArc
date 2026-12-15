@@ -1,23 +1,23 @@
 {% extends "base.html" %}
-{% block title %}通讯录{% endblock %}
+{% block title %}Directory{% endblock %}
 {% block content %}
 <form class="filters" method="get" action="/people">
-  <label>部门
-    <select name="dept"><option value="">全部</option>{% for d in DEPTS %}<option value="{{ d }}" {{ 'selected' if dept == d }}>{{ d }}</option>{% endfor %}</select>
+  <label>Department
+    <select name="dept"><option value="">All</option>{% for d in DEPTS %}<option value="{{ d }}" {{ 'selected' if dept == d }}>{{ d }}</option>{% endfor %}</select>
   </label>
-  <input name="q" value="{{ q }}" placeholder="搜索姓名">
-  <button class="btn" type="submit">查询</button>
+  <input name="q" value="{{ q }}" placeholder="Search by name">
+  <button class="btn" type="submit">Search</button>
 </form>
 <table>
-  <thead><tr><th>姓名</th><th>部门</th><th>职位</th></tr></thead>
+  <thead><tr><th>Name</th><th>Department</th><th>Title</th></tr></thead>
   <tbody>
   {% for p in rows %}<tr><td><a href="/people/{{ p.id }}">{{ p.name }}</a></td><td>{{ p.dept }}</td><td>{{ p.title }}</td></tr>
-  {% else %}<tr><td colspan="3" class="empty">没有找到</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="3" class="empty">No results found</td></tr>{% endfor %}
   </tbody>
 </table>
 <div class="pager">
-  <span>共 {{ total }} 人，第 {{ page }} / {{ pages }} 页</span>
-  {% if page > 1 %}<a href="{{ prev_link }}">上一页</a>{% endif %}
-  {% if page < pages %}<a href="{{ next_link }}">下一页</a>{% endif %}
+  <span>{{ total }} people, page {{ page }} / {{ pages }}</span>
+  {% if page > 1 %}<a href="{{ prev_link }}">Previous</a>{% endif %}
+  {% if page < pages %}<a href="{{ next_link }}">Next</a>{% endif %}
 </div>
 {% endblock %}

@@ -1,7 +1,7 @@
-"""由 seed 确定性生成 fixture 数据：同一 seed 两次生成的每张表完全一致。
+"""Deterministic fixture generation from a seed: two runs with the same seed produce identical tables.
 
-数据库部分写入模板 schema（如 tpl_shop_v1），envd 重置时从模板克隆；
-Redis 部分写入模板 schema 的 _redis_seed 表，envd 重置 Redis 时按它回填。
+Database rows are written to a template schema (e.g. tpl_shop_v1) that envd clones on reset;
+Redis entries are stored in the template schema's _redis_seed table and replayed by envd on Redis reset.
 """
 
 import hashlib
@@ -16,52 +16,80 @@ from sqlalchemy.engine import Engine
 from shop_admin.app import DEFAULT_SETTINGS, SETTINGS_KEY
 from shop_admin.schema import metadata, order_items, order_notes, orders, products, redis_seed, refunds
 
-# fixture 时间基准：任务里的“今天”
+# Fixture time anchor: "today" in tasks
 BASE_TIME = datetime(2026, 3, 11, 10, 0)
 
-COLORS = ["蓝色", "红色", "白色", "黑色", "绿色", "灰色", "粉色", "黄色"]
+COLORS = ["Blue", "Red", "White", "Black", "Green", "Gray", "Pink", "Yellow"]
 GOODS = {
-    "杯具": [("马克杯", "MUG", 25), ("保温杯", "THERMO", 89), ("玻璃杯", "GLASS", 15)],
-    "餐具": [("陶瓷碗", "BOWL", 18), ("餐盘", "PLATE", 22), ("筷子套装", "CHOP", 30)],
-    "厨具": [("不粘锅", "PAN", 159), ("砧板", "BOARD", 45), ("汤锅", "POT", 129)],
-    "收纳": [("收纳盒", "BOX", 35), ("置物架", "RACK", 99)],
-    "家纺": [("毛巾", "TOWEL", 19), ("抱枕", "PILLOW", 49)],
+    "Drinkware": [("Mug", "MUG", 25), ("Thermos", "THERMO", 89), ("Glass", "GLASS", 15)],
+    "Tableware": [("Ceramic Bowl", "BOWL", 18), ("Dinner Plate", "PLATE", 22), ("Chopsticks Set", "CHOP", 30)],
+    "Cookware": [("Nonstick Pan", "PAN", 159), ("Cutting Board", "BOARD", 45), ("Soup Pot", "POT", 129)],
+    "Storage": [("Storage Box", "BOX", 35), ("Shelf Rack", "RACK", 99)],
+    "Home Textiles": [("Towel", "TOWEL", 19), ("Throw Pillow", "PILLOW", 49)],
 }
-SURNAMES = "张王李赵刘陈杨黄周吴徐孙马朱胡郭何林罗高"
+SURNAMES = [
+    "Smith",
+    "Brown",
+    "Miller",
+    "Davis",
+    "Wilson",
+    "Moore",
+    "Taylor",
+    "Clark",
+    "Lewis",
+    "Walker",
+    "Hall",
+    "Allen",
+    "Young",
+    "King",
+    "Wright",
+    "Scott",
+    "Adams",
+    "Baker",
+    "Nelson",
+    "Carter",
+]
 GIVEN = [
-    "伟",
-    "芳",
-    "娜",
-    "敏",
-    "静",
-    "丽",
-    "强",
-    "磊",
-    "洋",
-    "艳",
-    "勇",
-    "军",
-    "杰",
-    "娟",
-    "涛",
-    "明",
-    "超",
-    "秀英",
-    "华",
-    "平",
+    "Liam",
+    "Emma",
+    "Noah",
+    "Olivia",
+    "Ethan",
+    "Sophia",
+    "Mason",
+    "Lucas",
+    "Ava",
+    "Mia",
+    "Logan",
+    "Caleb",
+    "Jacob",
+    "Chloe",
+    "Owen",
+    "Henry",
+    "Ryan",
+    "Grace",
+    "Nora",
+    "Evan",
 ]
 CITIES = [
-    "北京市朝阳区",
-    "上海市浦东新区",
-    "广州市天河区",
-    "深圳市南山区",
-    "杭州市西湖区",
-    "成都市武侯区",
-    "武汉市洪山区",
+    "Chaoyang District, Beijing",
+    "Pudong New Area, Shanghai",
+    "Tianhe District, Guangzhou",
+    "Nanshan District, Shenzhen",
+    "Xihu District, Hangzhou",
+    "Wuhou District, Chengdu",
+    "Hongshan District, Wuhan",
 ]
-STREETS = ["建国路", "人民路", "中山路", "解放路", "长江路", "和平街", "科技园路"]
-REASONS = ["质量问题", "发错货", "少件漏发", "不想要了", "其他"]
-NOTES = ["客户要求周末送达", "已电话确认地址", "加急处理", "包装需加固", "开具发票", "客户来电催单"]
+STREETS = ["Jianguo Rd", "Renmin Rd", "Zhongshan Rd", "Jiefang Rd", "Changjiang Rd", "Heping St", "Keyuan Rd"]
+REASONS = ["Quality Issue", "Wrong Item", "Missing Item", "No Longer Needed", "Other"]
+NOTES = [
+    "Customer requested weekend delivery",
+    "Address confirmed by phone",
+    "Urgent processing",
+    "Reinforce packaging",
+    "Invoice required",
+    "Customer called to follow up",
+]
 
 N_ORDERS = 400
 
@@ -75,7 +103,7 @@ def generate(seed: int) -> dict[str, list[dict[str, Any]]]:
     for category, goods in GOODS.items():
         for name, code, base_price in goods:
             for color in rng.sample(COLORS, 4):
-                catalog.append((category, f"{color}{name}", f"{code}-{color_code(color)}", base_price))
+                catalog.append((category, f"{color} {name}", f"{code}-{color_code(color)}", base_price))
     for i, (category, name, sku, base_price) in enumerate(catalog):
         price = Decimal(base_price) + Decimal(rng.randint(-3, 10)) + Decimal("0.90")
         data["products"].append(
@@ -106,12 +134,18 @@ def generate(seed: int) -> dict[str, list[dict[str, Any]]]:
             )
         age_days = (BASE_TIME - created).days
         status = order_status(rng, age_days)
+        surname = rng.choice(SURNAMES)
+        given = rng.choice(GIVEN)
+        phone = f"1{rng.choice('3589')}{rng.randint(0, 999999999):09d}"
+        city = rng.choice(CITIES)
+        street = rng.choice(STREETS)
+        street_no = rng.randint(1, 300)
         data["orders"].append(
             {
                 "order_no": order_no,
-                "customer": rng.choice(SURNAMES) + rng.choice(GIVEN),
-                "phone": f"1{rng.choice('3589')}{rng.randint(0, 999999999):09d}",
-                "address": f"{rng.choice(CITIES)}{rng.choice(STREETS)}{rng.randint(1, 300)}号",
+                "customer": f"{given} {surname}",
+                "phone": phone,
+                "address": f"{street_no} {street}, {city}",
                 "status": status,
                 "total": total,
                 "created_at": created,
@@ -120,7 +154,7 @@ def generate(seed: int) -> dict[str, list[dict[str, Any]]]:
                 else None,
             }
         )
-    # 订单号按日期排好，便于人工核对
+    # Sort order numbers chronologically for easier manual inspection
     data["orders"].sort(key=lambda o: o["order_no"])
 
     refundable = [o for o in data["orders"] if o["status"] in ("shipped", "completed")]
@@ -155,12 +189,12 @@ def generate(seed: int) -> dict[str, list[dict[str, Any]]]:
 
 
 def generate_redis(seed: int) -> list[dict[str, str]]:
-    settings = DEFAULT_SETTINGS | {"shop_name": "悦家生活旗舰店", "notify_email": "service@yuejia.example.com"}
+    settings = DEFAULT_SETTINGS | {"shop_name": "Yuejia Home Flagship", "notify_email": "service@yuejia.example.com"}
     return [{"key": SETTINGS_KEY, "field": k, "value": v} for k, v in sorted(settings.items())]
 
 
 def build_template(engine: Engine, seed: int) -> None:
-    """在 engine 指向的库里重建全部表并写入 fixture。"""
+    """Rebuild all tables in the target database and populate fixture data."""
     metadata.drop_all(engine)
     metadata.create_all(engine)
     data = generate(seed)
@@ -173,7 +207,7 @@ def build_template(engine: Engine, seed: int) -> None:
 
 
 def table_hashes(engine: Engine) -> dict[str, str]:
-    """逐表按主键排序后计算内容哈希，用于核对 fixture 和重置结果是否一致。"""
+    """Compute per-table content hashes ordered by primary key to verify fixture and reset consistency."""
     hashes = {}
     with engine.connect() as conn:
         for table in metadata.sorted_tables:
@@ -202,12 +236,12 @@ def order_status(rng: random.Random, age_days: int) -> str:
 
 def color_code(color: str) -> str:
     return {
-        "蓝色": "BLUE",
-        "红色": "RED",
-        "白色": "WHITE",
-        "黑色": "BLACK",
-        "绿色": "GREEN",
-        "灰色": "GRAY",
-        "粉色": "PINK",
-        "黄色": "YELLOW",
+        "Blue": "BLUE",
+        "Red": "RED",
+        "White": "WHITE",
+        "Black": "BLACK",
+        "Green": "GREEN",
+        "Gray": "GRAY",
+        "Pink": "PINK",
+        "Yellow": "YELLOW",
     }[color]

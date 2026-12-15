@@ -1,4 +1,7 @@
-"""固定的文章数据：标题、分类、标签、状态都与任务一一对应，seed 只影响更新时间的先后。"""
+"""Fixed article dataset: titles, categories, tags, and statuses map 1-to-1 to tasks.
+
+The seed only affects updated_at ordering.
+"""
 
 import hashlib
 import random
@@ -11,56 +14,114 @@ from sqlalchemy.engine import Engine
 from cms.schema import articles, metadata
 
 BASE_TIME = datetime(2026, 4, 20, 9, 0)
-CATEGORIES = ["产品更新", "行业动态", "活动", "教程"]
+CATEGORIES = ["Product Updates", "Industry News", "Events", "Tutorials"]
 
 ARTICLES = [
     (
-        "春季新品发布说明",
-        "产品更新",
-        "新品,发布",
+        "Spring New Arrivals Announcement",
+        "Product Updates",
+        "new,launch",
         "published",
         1,
-        "<p>春季系列共上新 12 款马克杯和保温杯。</p><p>所有新品支持七天无理由退换。</p>",
+        (
+            "<p>The spring collection introduces 12 new mugs and insulated tumblers.</p>"
+            "<p>All new arrivals support 7-day no-questions-asked returns and exchanges.</p>"
+        ),
     ),
     (
-        "五一促销活动预告",
-        "活动",
-        "促销,节日",
+        "May Day Sale Preview",
+        "Events",
+        "promo,holiday",
         "draft",
         0,
-        "<p>五一期间全场满 200 减 30，活动时间为 5 月 1 日至 5 月 5 日。</p>",
+        "<p>Enjoy 30 CNY off orders over 200 CNY storewide during the May Day holiday, from May 1 to May 5.</p>",
     ),
     (
-        "如何挑选一口好锅",
-        "教程",
-        "攻略,厨具,选购",
+        "How to Choose a Good Pan",
+        "Tutorials",
+        "guide,cookware,buying",
         "published",
         0,
-        "<p>选锅先看材质，再看重量和手柄。</p><p>不粘锅不适合高温空烧。</p>",
-    ),
-    ("行业观察：家居消费趋势", "行业动态", "趋势", "published", 0, "<p>今年家居消费更看重设计感和收纳效率。</p>"),
-    ("会员积分规则调整", "产品更新", "会员", "draft", 0, "<p>自 6 月起，每消费 1 元累计 1 积分。</p>"),
-    ("夏季清凉专场", "活动", "促销,夏季", "draft", 0, "<p>夏季清凉专场将于 6 月 18 日开启，凉席和冰垫低至八折。</p>"),
-    (
-        "收纳技巧十则",
-        "教程",
-        "收纳,攻略",
-        "published",
-        1,
-        "<p>第一条：按使用频率分区。</p><p>第二条：竖着放比叠着放更省空间。</p>",
+        (
+            "<p>When choosing a pan, check the material first, then the weight and handle.</p>"
+            "<p>Non-stick pans should not be dry-heated at high temperatures.</p>"
+        ),
     ),
     (
-        "门店装修暂停营业通知",
-        "产品更新",
-        "通知,置顶",
+        "Industry Watch: Home Consumption Trends",
+        "Industry News",
+        "trends",
+        "published",
+        0,
+        "<p>This year, home goods shoppers value thoughtful design and storage efficiency more than ever.</p>",
+    ),
+    (
+        "Loyalty Points Policy Update",
+        "Product Updates",
+        "membership",
+        "draft",
+        0,
+        "<p>Starting in June, earn 1 point for every 1 CNY spent.</p>",
+    ),
+    (
+        "Summer Cooling Sale",
+        "Events",
+        "promo,summer",
+        "draft",
+        0,
+        "<p>The Summer Cooling Sale starts on June 18, with cooling mats and gel pads up to 20% off.</p>",
+    ),
+    (
+        "Ten Storage Tips",
+        "Tutorials",
+        "storage,guide",
         "published",
         1,
-        "<p>徐汇门店将于 4 月 25 日至 4 月 30 日装修，暂停营业。</p>",
+        (
+            "<p>Tip 1: Group items by frequency of use.</p>"
+            "<p>Tip 2: Storing items upright saves more space than stacking them.</p>"
+        ),
     ),
-    ("新手泡茶指南", "教程", "茶具", "draft", 0, "<p>绿茶水温 80 度左右，红茶可以用沸水。</p>"),
-    ("618 大促招商说明", "活动", "招商", "draft", 0, "<p>报名截止日期为 5 月 20 日，请商家提前准备库存。</p>"),
-    ("供应链周报第 15 期", "行业动态", "周报", "published", 0, "<p>本周原材料价格整体平稳，陶瓷类略有上涨。</p>"),
-    ("旧版应用停止维护公告", "产品更新", "公告", "published", 0, "<p>旧版应用将于 7 月 1 日停止维护，请尽快升级。</p>"),
+    (
+        "Store Renovation Closure Notice",
+        "Product Updates",
+        "notice,pinned",
+        "published",
+        1,
+        "<p>Our Xuhui store will be closed for renovation from April 25 to April 30.</p>",
+    ),
+    (
+        "Beginner Tea Brewing Guide",
+        "Tutorials",
+        "teaware",
+        "draft",
+        0,
+        "<p>Brew green tea at around 80°C, and use boiling water for black tea.</p>",
+    ),
+    (
+        "618 Sale Merchant Recruitment Guide",
+        "Events",
+        "merchants",
+        "draft",
+        0,
+        "<p>The registration deadline is May 20. Please prepare inventory in advance.</p>",
+    ),
+    (
+        "Supply Chain Weekly Issue 15",
+        "Industry News",
+        "weekly",
+        "published",
+        0,
+        "<p>Raw material prices remained generally stable this week, with a slight increase in ceramics.</p>",
+    ),
+    (
+        "Legacy App End-of-Support Notice",
+        "Product Updates",
+        "announcement",
+        "published",
+        0,
+        "<p>Support for the legacy app will end on July 1. Please upgrade as soon as possible.</p>",
+    ),
 ]
 
 

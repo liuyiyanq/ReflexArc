@@ -14,13 +14,13 @@ import (
 
 var schemaRe = regexp.MustCompile(`^[a-z0-9_]+$`)
 
-// MySQL 在实例库上用只读事务执行判定查询.
+// MySQL runs read-only verification queries against an instance schema.
 type MySQL struct {
 	DB     *sql.DB
 	Schema string
 }
 
-// Query 实现 SQLRunner；NULL 记为 "NULL".
+// Query implements SQLRunner; NULL values are serialized as "NULL".
 func (m MySQL) Query(ctx context.Context, query string) ([][]string, error) {
 	if m.DB == nil {
 		return nil, errors.New("db is nil")
@@ -68,12 +68,12 @@ func (m MySQL) Query(ctx context.Context, query string) ([][]string, error) {
 	return out, errors.Wrap(rows.Err(), "rows")
 }
 
-// Redis 读取实例独占的 Redis db.
+// Redis reads from an instance's dedicated Redis DB.
 type Redis struct {
 	Client *redis.Client
 }
 
-// Get 实现 KVReader：field 为空读字符串键，否则读哈希字段.
+// Get implements KVReader: reads a string key when field is empty, otherwise reads a hash field.
 func (r Redis) Get(ctx context.Context, key, field string) (string, bool, error) {
 	if r.Client == nil {
 		return "", false, errors.New("redis client is nil")
@@ -94,12 +94,12 @@ func (r Redis) Get(ctx context.Context, key, field string) (string, bool, error)
 	return v, true, nil
 }
 
-// Chrome 在 sandbox.AttachPage 附着的页面上读取 URL 和执行选择器断言.
+// Chrome reads the current URL and evaluates selector assertions on a page attached by sandbox.AttachPage.
 type Chrome struct {
 	Tab context.Context
 }
 
-// URL 实现 PageReader.
+// URL implements PageReader.
 func (c Chrome) URL(ctx context.Context) (string, error) {
 	tab, cancel := mergeCancel(c.Tab, ctx)
 	defer cancel()
@@ -107,7 +107,7 @@ func (c Chrome) URL(ctx context.Context) (string, error) {
 	return u, errors.Wrap(err, "location")
 }
 
-// Find 实现 PageReader.
+// Find implements PageReader.
 func (c Chrome) Find(ctx context.Context, selector, text string) (bool, error) {
 	tab, cancel := mergeCancel(c.Tab, ctx)
 	defer cancel()

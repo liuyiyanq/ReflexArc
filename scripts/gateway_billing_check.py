@@ -1,6 +1,7 @@
-"""EXE-01 验收：经 Gateway 真实调用一次 OpenRouter，再用 generation 接口查平台记录的费用，核对是否一致。
+"""EXE-01 acceptance: make a real OpenRouter call via Gateway, then query the generation endpoint
+to verify that the platform-recorded billing matches.
 
-用法：uv run python scripts/gateway_billing_check.py（需要仓库根目录 .env 里的 OPENROUTER_API_KEY）
+Usage: uv run python scripts/gateway_billing_check.py (requires OPENROUTER_API_KEY in repo-root .env)
 """
 
 import asyncio
@@ -29,7 +30,7 @@ def generation_cost(gen_id: str) -> float:
         except urllib.error.HTTPError as e:
             if e.code != 404:
                 raise
-            time.sleep(2)  # 账单记录有几秒延迟
+            time.sleep(2)  # billing record lags by a few seconds
     raise RuntimeError("generation not found")
 
 
@@ -37,14 +38,14 @@ async def main() -> None:
     load_dotenv(ROOT / ".env")
     gw = Gateway(GatewayConfig.load(ROOT / "configs" / "models.yaml"))
     for role in ("jev_text",):
-        r = await gw.chat(role, [{"role": "user", "content": "只回复两个字：收到"}], max_tokens=50)
+        r = await gw.chat(role, [{"role": "user", "content": "Reply with one word only: ok"}], max_tokens=50)
         billed = generation_cost(r.request_id)
         same = abs(billed - r.cost_usd) < 1e-9
         print(
-            f"{'✓' if same else '✗'} {role} {gw.cfg.roles[role].model}: Gateway 记录 ${r.cost_usd:.8f}，"
-            f"平台账单 ${billed:.8f}（{r.input_tokens} in / {r.output_tokens} out，{r.latency_s:.2f}s）"
+            f"{'✓' if same else '✗'} {role} {gw.cfg.roles[role].model}: Gateway recorded ${r.cost_usd:.8f}, "
+            f"platform billed ${billed:.8f} ({r.input_tokens} in / {r.output_tokens} out, {r.latency_s:.2f}s)"
         )
-    print(f"本次合计 ${gw.budget.spent:.8f}")
+    print(f"Total this run: ${gw.budget.spent:.8f}")
 
 
 if __name__ == "__main__":

@@ -11,26 +11,26 @@ import (
 	"github.com/liuyiyanq/ReflexArc/envd/internal/pool"
 )
 
-// Metrics 是 envd 暴露的 Prometheus 指标.
+// Metrics holds the Prometheus metrics exposed by envd.
 type Metrics struct {
 	acquireWait *prometheus.HistogramVec
 	resetTime   *prometheus.HistogramVec
 	rpcTime     *prometheus.HistogramVec
 }
 
-// NewMetrics 注册指标；pools 以 fixture 名为键，各状态实例数和累计计数在抓取时从池里读.
+// NewMetrics registers metrics; pools is keyed by fixture name, and per-state counts and totals are read from each pool on scrape.
 func NewMetrics(reg prometheus.Registerer, pools map[string]*pool.Pool) *Metrics {
 	m := &Metrics{
 		acquireWait: prometheus.NewHistogramVec(prometheus.HistogramOpts{
-			Name: "envd_acquire_wait_seconds", Help: "Reset 等到空闲实例的耗时",
+			Name: "envd_acquire_wait_seconds", Help: "Time spent waiting for an idle instance during Reset",
 			Buckets: []float64{.001, .01, .05, .1, .5, 1, 2, 5, 10, 30},
 		}, []string{"fixture"}),
 		resetTime: prometheus.NewHistogramVec(prometheus.HistogramOpts{
-			Name: "envd_reset_seconds", Help: "实例状态重置（含重建浏览器和就绪检查）的耗时",
+			Name: "envd_reset_seconds", Help: "Duration of instance state reset (including browser relaunch and readiness check)",
 			Buckets: []float64{.05, .1, .2, .5, 1, 2, 5, 10},
 		}, []string{"fixture"}),
 		rpcTime: prometheus.NewHistogramVec(prometheus.HistogramOpts{
-			Name: "envd_rpc_seconds", Help: "gRPC 调用耗时",
+			Name: "envd_rpc_seconds", Help: "gRPC request duration",
 			Buckets: []float64{.005, .01, .05, .1, .25, .5, 1, 2, 5, 10, 30},
 		}, []string{"method", "code"}),
 	}
@@ -44,7 +44,7 @@ func (m *Metrics) observeAcquire(fixture string, d time.Duration) {
 	}
 }
 
-// ResetObserver 返回给 instance.Backend.OnReset 用的回调.
+// ResetObserver returns a callback suitable for instance.Backend.OnReset.
 func (m *Metrics) ResetObserver(fixture string) func(time.Duration) {
 	return func(d time.Duration) {
 		if m != nil {
@@ -53,7 +53,7 @@ func (m *Metrics) ResetObserver(fixture string) func(time.Duration) {
 	}
 }
 
-// UnaryInterceptor 记录每个 RPC 的耗时和状态码.
+// UnaryInterceptor records latency and status code for each RPC.
 func (m *Metrics) UnaryInterceptor() grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, h grpc.UnaryHandler) (any, error) {
 		start := time.Now()
@@ -66,10 +66,10 @@ func (m *Metrics) UnaryInterceptor() grpc.UnaryServerInterceptor {
 }
 
 var (
-	instancesDesc = prometheus.NewDesc("envd_pool_instances", "各状态的实例数", []string{"fixture", "state"}, nil)
-	quarantDesc   = prometheus.NewDesc("envd_pool_quarantined_total", "被剔除的实例数", []string{"fixture"}, nil)
-	expiredDesc   = prometheus.NewDesc("envd_pool_leases_expired_total", "心跳超时或超过总时长被回收的租约数", []string{"fixture"}, nil)
-	recycledDesc  = prometheus.NewDesc("envd_pool_recycled_total", "回收完成的次数", []string{"fixture"}, nil)
+	instancesDesc = prometheus.NewDesc("envd_pool_instances", "Number of instances in each state", []string{"fixture", "state"}, nil)
+	quarantDesc   = prometheus.NewDesc("envd_pool_quarantined_total", "Total number of quarantined instances", []string{"fixture"}, nil)
+	expiredDesc   = prometheus.NewDesc("envd_pool_leases_expired_total", "Total number of leases reclaimed due to heartbeat timeout or max duration", []string{"fixture"}, nil)
+	recycledDesc  = prometheus.NewDesc("envd_pool_recycled_total", "Total number of completed instance recycles", []string{"fixture"}, nil)
 )
 
 type poolCollector struct {

@@ -1,18 +1,18 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>{% block title %}{% endblock %} - 经营看板</title>
+  <title>{% block title %}{% endblock %} - Business Dashboard</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <nav class="sidebar">
-    <div class="brand">经营看板</div>
+    <div class="brand">Business Dashboard</div>
     {% set path = request.url.path %}
-    <a href="/" class="{{ 'active' if path == '/' or path.startswith('/month') }}">收入总览</a>
-    <a href="/regions" class="{{ 'active' if path.startswith('/regions') }}">区域分布</a>
-    <a href="/alerts" class="{{ 'active' if path.startswith('/alerts') }}">告警规则</a>
-    <a href="/report" class="{{ 'active' if path.startswith('/report') }}">数据报表</a>
+    <a href="/" class="{{ 'active' if path == '/' or path.startswith('/month') }}">Revenue Overview</a>
+    <a href="/regions" class="{{ 'active' if path.startswith('/regions') }}">Regional Revenue</a>
+    <a href="/alerts" class="{{ 'active' if path.startswith('/alerts') }}">Alert Rules</a>
+    <a href="/report" class="{{ 'active' if path.startswith('/report') }}">Data Report</a>
   </nav>
   <main>
     <h1>{{ self.title() }}</h1>

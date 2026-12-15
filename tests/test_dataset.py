@@ -22,7 +22,7 @@ def test_same_input_same_version(source: Path, tmp_path: Path) -> None:
     assert sorted(m1.episodes) == ["a", "c"]
     assert m1.code_commits == ["c"] and m1.env_versions == ["tpl_shop_v1"]
     assert dataset.create(source, "NOT success", root=tmp_path / "ds").version != m1.version
-    # 换一个来源目录、内容相同，版本号也相同
+    # Same contents under a different source directory yield the same version ID
     copy = tmp_path / "copy"
     copy.mkdir()
     for name in ("episodes.parquet", "turns.parquet"):
@@ -43,7 +43,7 @@ def test_load_detects_tampering(source: Path, tmp_path: Path) -> None:
     import pyarrow as pa
 
     pq.write_table(pa.Table.from_pylist(table), source / "episodes.parquet")
-    with pytest.raises(RuntimeError, match="内容被改动"):
+    with pytest.raises(RuntimeError, match="modified episodes"):
         dataset.load(m.version, root=tmp_path / "ds")
 
 

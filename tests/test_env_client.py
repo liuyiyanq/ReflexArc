@@ -10,7 +10,7 @@ from reflexarc.rollout.env_client import EnvClient, LeaseLostError
 
 
 class FakeEnv(env_pb2_grpc.EnvServiceServicer):
-    """记录调用的假 envd；lose_after 次心跳后返回 NOT_FOUND，模拟租约被回收。"""
+    """Fake envd recording calls; returns NOT_FOUND after lose_after heartbeats to simulate lease reclamation."""
 
     def __init__(self, lose_after: int | None = None) -> None:
         self.calls: list[str] = []
@@ -97,7 +97,7 @@ def test_heartbeat_and_release_on_exit() -> None:
         assert fake.calls[-1] == "Release"
         beats = fake.heartbeats
         await asyncio.sleep(0.2)
-        assert fake.heartbeats == beats, "退出后不再续租"
+        assert fake.heartbeats == beats, "no further heartbeats after exit"
         with pytest.raises(LeaseLostError):
             await env.observe()
 
@@ -124,7 +124,7 @@ def test_lease_lost_after_heartbeat_not_found() -> None:
             await asyncio.sleep(0.3)
             with pytest.raises(LeaseLostError):
                 await env.observe()
-        # 租约已被回收，Release 返回 NOT_FOUND 也不报错
+        # Lease was already reclaimed; NOT_FOUND from Release should not raise
         assert len(fake.released) == 1
 
     asyncio.run(with_server(fake, body))

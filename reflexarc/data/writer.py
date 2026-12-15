@@ -1,4 +1,4 @@
-"""Trajectory Writer：轨迹写 JSONL，截图按内容哈希存放，相同截图只存一份。"""
+"""Trajectory Writer: appends episodes to JSONL and content-addresses screenshots so duplicates are stored once."""
 
 import hashlib
 import os
@@ -21,13 +21,13 @@ class TrajectoryWriter:
         self._lock = threading.Lock()
 
     def put_screenshot(self, png: bytes) -> str:
-        """存一张截图，返回它的 sha256；已存在时不重复写入。"""
+        """Store a screenshot and return its SHA-256 digest; skip writing if already present."""
         digest = hashlib.sha256(png).hexdigest()
         path = screenshot_path(self._root, digest)
         if path.exists():
             return digest
         path.parent.mkdir(parents=True, exist_ok=True)
-        # 先写临时文件再改名，避免并发写入或中途崩溃留下半张图
+        # Write to a temp file first and rename atomically to avoid partial images on concurrent writes or crashes
         tmp = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
         tmp.write_bytes(png)
         tmp.replace(path)

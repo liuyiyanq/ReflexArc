@@ -1,17 +1,19 @@
-"""Verifier 训练样本的标签构建（架构文档 7.2）。
+"""Label construction for Verifier training samples (architecture doc section 7.2).
 
-每次执行器调用生成一条样本：任务指令、子目标、执行前后两张截图、执行器自报的 status / message。
-标签来源按优先级：
-  1. task      子目标就是整个任务、且是最后一次派发：用 envd 的最终判定
-  2. milestone 执行后推进了里程碑：正样本，对齐到新达成的里程碑
-  3. teacher   对不上里程碑：交给强模型看前后截图离线判断，再按比例人工抽检
-里程碑级标签直接取执行后的 envd 里程碑结果，零人工成本。
-“执行器报 claimed_done 而环境判定未完成”是重点负样本，单独标记，训练时上采样。
+Each executor call produces one sample: task instruction, subgoal, before/after screenshots, and the executor's
+self-reported status / message. Label sources by priority:
+  1. task      The subgoal is the entire task and this is the final dispatch: use envd's final verdict.
+  2. milestone Execution advanced a milestone: positive sample aligned to the newly reached milestone.
+  3. teacher   Does not match a milestone: send before/after screenshots to a strong model offline, then spot-check.
+Milestone-level labels come directly from envd's post-execution milestone results at zero labeling cost.
+Cases where the executor reported claimed_done while the environment judged incomplete are marked as hard negatives
+and upsampled during training.
 """
 
 import base64
 import json
 import random
+import re
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -35,10 +37,10 @@ class VerifierSample:
     before_ref: str
     after_ref: str
     milestones_after: dict[str, bool] = field(default_factory=dict)
-    # 1 / 0；None 表示还要等 teacher 标注
+    # 1 / 0; None means still awaiting teacher labeling
     label: int | None = None
     label_source: str = ""
-    # 执行器报完成但环境判定未完成
+    # Executor reported claimed_done while environment judged incomplete
     hard_negative: bool = False
 
 
@@ -50,7 +52,7 @@ def build_samples(episodes: Iterable[Episode], tasks: dict[str, TaskSpec]) -> li
         dispatch_idx = [i for i, t in enumerate(ep.turns) if t.exec_call]
         for i in dispatch_idx:
             t = ep.turns[i]
-            # 执行后的截图是下一回合的观测；没有下一回合（回合用完）就缺少“执行后”，不进样本
+            # The post-execution screenshot is the next turn's observation; skip dispatches without a following turn
             if i + 1 >= len(ep.turns):
                 continue
             c = t.exec_call
@@ -79,12 +81,13 @@ def build_samples(episodes: Iterable[Episode], tasks: dict[str, TaskSpec]) -> li
     return out
 
 
-TEACHER_PROMPT = """你在检查一个网页自动化执行器是否完成了子目标。
-任务：{instruction}
-子目标：{subgoal}
-执行器自报：{status}，{message}
-第一张图是执行前的页面，第二张图是执行后的页面。执行器的自报不一定可信，请只根据两张截图判断。
-子目标是否已经完成？只回答“是”或“否”。"""
+TEACHER_PROMPT = """You are checking whether a web automation executor completed a subgoal.
+Task: {instruction}
+Subgoal: {subgoal}
+Executor self-report: {status}, {message}
+The first image is the page before execution, and the second image is the page after execution. \
+The executor's self-report is not necessarily reliable; judge solely from the two screenshots.
+Has the subgoal been completed? Answer only "Yes" or "No"."""
 
 
 def teacher_prompt(s: VerifierSample, shots_root: Path) -> list[dict]:
@@ -97,16 +100,14 @@ def teacher_prompt(s: VerifierSample, shots_root: Path) -> list[dict]:
 
 
 def parse_teacher(text: str) -> int | None:
-    t = text.strip()
-    if t.startswith("是"):
-        return 1
-    if t.startswith("否"):
-        return 0
-    return None
+    m = re.match(r"^(yes|no)\b", text.strip().lower())
+    if not m:
+        return None
+    return 1 if m.group(1) == "yes" else 0
 
 
 async def teacher_label(samples: list[VerifierSample], gateway, shots_root: Path, role: str = "teacher") -> int:
-    """给没有标签的样本做 teacher 离线标注，返回标注数量；无法解析的回答保持未标注。"""
+    """Run offline teacher labeling on unlabeled samples and return the count labeled; unparseable answers stay None."""
     n = 0
     for s in samples:
         if s.label is not None:
@@ -123,7 +124,7 @@ async def teacher_label(samples: list[VerifierSample], gateway, shots_root: Path
 def spot_check_sample(
     samples: list[VerifierSample], ratio: float = 0.05, minimum: int = 30, seed: int = 0
 ) -> list[VerifierSample]:
-    """按比例抽 teacher 标注的样本供人工抽检，至少 minimum 条（不足时全取）。"""
+    """Sample a fraction of teacher-labeled items for spot checks, taking at least `minimum` (or all if fewer)."""
     taught = [s for s in samples if s.label_source == "teacher"]
     k = min(len(taught), max(minimum, round(len(taught) * ratio)))
     return random.Random(seed).sample(taught, k)

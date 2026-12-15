@@ -70,42 +70,42 @@ class EnvServiceServicer:
     """Missing associated documentation comment in .proto file."""
 
     def Reset(self, request, context):
-        """申请实例并初始化到任务初态，返回 env_id、cdp_url 和租约
+        """Acquire an instance initialized to the task's starting state, returning env_id, cdp_url, and lease.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def Observe(self, request, context):
-        """采集当前观测：截图、URL、精简无障碍树、页面特征、里程碑判定
+        """Capture the current observation: screenshot, URL, compact accessibility tree, page features, and milestone status.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def Step(self, request, context):
-        """原子浏览器动作：click(x,y) / type / key / scroll / goto / wait
+        """Execute an atomic browser action: click(x,y) / type / key / scroll / goto / wait.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def Verify(self, request, context):
-        """按任务定义检查真实状态，返回是否成功和每项检查明细
+        """Verify the ground-truth state against the task definition, returning overall success and per-check details.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def Heartbeat(self, request, context):
-        """续租；租约过期后 envd 自行回收实例
+        """Extend the lease; envd reclaims the instance automatically once its lease expires.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def Release(self, request, context):
-        """归还实例，envd 异步重置后放回空闲池
+        """Return the instance so envd can asynchronously reset and return it to the idle pool.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

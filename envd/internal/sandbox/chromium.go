@@ -16,24 +16,24 @@ import (
 	"github.com/pkg/errors"
 )
 
-// LaunchConfig 描述沙箱 Chromium 的固定启动参数.
+// LaunchConfig defines fixed launch parameters for sandboxed Chromium.
 type LaunchConfig struct {
-	// ChromePath 是 Chromium 可执行文件路径
+	// ChromePath is the path to the Chromium executable.
 	ChromePath string
-	// TemplateProfile 是模板 user-data-dir，每次启动复制一份；为空表示全新 profile
+	// TemplateProfile is a template user-data-dir copied on each launch; empty starts a fresh profile.
 	TemplateProfile string
-	// WorkDir 存放每个实例的 user-data-dir
+	// WorkDir stores per-instance user-data-dir directories.
 	WorkDir  string
 	Width    int
 	Height   int
 	TimeZone string
 	Lang     string
 	Headless bool
-	// NoSandbox 关掉 Chromium 的进程沙箱；以 root 运行时 Chromium 不加它就拒绝启动（GPU 机器上 envd 以 root 运行）
+	// NoSandbox disables Chromium's process sandbox; required when running as root (e.g., on GPU machines).
 	NoSandbox bool
 }
 
-// DefaultLaunchConfig 返回与观测规格一致的默认参数.
+// DefaultLaunchConfig returns defaults matching the observation spec.
 func DefaultLaunchConfig(chromePath, workDir string) LaunchConfig {
 	return LaunchConfig{
 		ChromePath: chromePath,
@@ -41,15 +41,15 @@ func DefaultLaunchConfig(chromePath, workDir string) LaunchConfig {
 		Width:      1280,
 		Height:     800,
 		TimeZone:   "Asia/Shanghai",
-		Lang:       "zh-CN",
+		Lang:       "en-US",
 		Headless:   true,
 		NoSandbox:  os.Geteuid() == 0,
 	}
 }
 
-// Browser 是一个运行中的沙箱 Chromium 进程组.
+// Browser represents a running sandboxed Chromium process group.
 type Browser struct {
-	// CDPURL 是浏览器级的 DevTools WebSocket 地址
+	// CDPURL is the browser-level DevTools WebSocket URL.
 	CDPURL  string
 	PGID    int
 	DataDir string
@@ -61,7 +61,7 @@ type Browser struct {
 	err   error
 }
 
-// Launch 为 appHost 拉起一个独立的 Chromium：独立 user-data-dir、独立进程组，出网只能经白名单代理到 appHost.
+// Launch starts an isolated Chromium for appHost with its own user-data-dir, process group, and allowlist proxy restricting egress to appHost.
 func Launch(ctx context.Context, cfg LaunchConfig, appHost string) (*Browser, error) {
 	if err := os.MkdirAll(cfg.WorkDir, 0o755); err != nil {
 		return nil, errors.Wrap(err, "create work dir")
@@ -108,7 +108,7 @@ func Launch(ctx context.Context, cfg LaunchConfig, appHost string) (*Browser, er
 	return b, nil
 }
 
-// Close 杀掉整个进程组（含渲染、GPU 等子进程），关闭代理并删除 user-data-dir；可重复调用.
+// Close kills the entire process group (including renderer and GPU children), shuts down the proxy, and removes user-data-dir; safe to call repeatedly.
 func (b *Browser) Close() error {
 	var err error
 	b.once.Do(func() {
@@ -126,7 +126,7 @@ func (b *Browser) Close() error {
 	return err
 }
 
-// Done 在浏览器主进程退出后关闭.
+// Done closes once the main browser process exits.
 func (b *Browser) Done() <-chan struct{} {
 	return b.done
 }
@@ -138,10 +138,10 @@ func chromeArgs(cfg LaunchConfig, dataDir, proxyAddr string) []string {
 		"--remote-debugging-port=0",
 		fmt.Sprintf("--window-size=%d,%d", cfg.Width, cfg.Height),
 		"--lang=" + cfg.Lang,
-		// macOS 上 --lang 不影响 navigator.language，headless 下用 accept-lang 固定
+		// On macOS --lang does not affect navigator.language; pin it via --accept-lang in headless mode.
 		"--accept-lang=" + cfg.Lang,
 		"--proxy-server=http://" + proxyAddr,
-		// 去掉 Chromium 对 localhost 的默认直连，让本机地址也必须经过代理
+		// Disable Chromium's default direct connection to localhost so local addresses also go through the proxy.
 		"--proxy-bypass-list=<-loopback>",
 		"--no-first-run",
 		"--no-default-browser-check",
@@ -159,7 +159,7 @@ func chromeArgs(cfg LaunchConfig, dataDir, proxyAddr string) []string {
 		"--force-device-scale-factor=1",
 	}
 	if cfg.Headless {
-		// headless 的虚拟屏幕默认只有 800 高，窗口会被压扁；给足屏幕再按内容区定尺寸
+		// Headless virtual screen defaults to 800px height which squashes the window; allocate a larger screen and resize to fit the viewport.
 		args = append(args, "--headless=new", "--screen-info={1920x1200}")
 	}
 	if cfg.NoSandbox {
@@ -168,7 +168,7 @@ func chromeArgs(cfg LaunchConfig, dataDir, proxyAddr string) []string {
 	return append(args, "about:blank")
 }
 
-// filterEnv 去掉宿主机的代理环境变量，避免它们绕过白名单代理.
+// filterEnv strips host proxy and locale env vars so they cannot bypass the allowlist proxy or override sandbox settings.
 func filterEnv(env []string) []string {
 	out := env[:0:0]
 	for _, kv := range env {
@@ -182,7 +182,7 @@ func filterEnv(env []string) []string {
 	return out
 }
 
-// waitDevTools 读取 Chromium 写在 user-data-dir 里的 DevToolsActivePort，拼出 CDP 地址.
+// waitDevTools reads DevToolsActivePort written by Chromium in user-data-dir and constructs the CDP URL.
 func waitDevTools(ctx context.Context, dataDir string, done <-chan struct{}) (string, error) {
 	path := filepath.Join(dataDir, "DevToolsActivePort")
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)

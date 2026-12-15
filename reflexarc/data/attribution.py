@@ -1,12 +1,13 @@
-"""失败归因（架构文档 9.2）：按规则表从上到下匹配，命中即停。
+"""Failure attribution (architecture doc section 9.2): rules are matched top-to-bottom, stopping at the first hit.
 
-env   环境异常：基础设施类 error_code（实例失效、上游不可用、超预算、envd 报错），不进训练
-exec  执行错误：执行器误报完成（自报完成但没有推进任何里程碑，或自报完成后随即 finish 而任务未通过）、
-        执行器没完成而同一子目标换执行器后成功、
-      执行器没完成且没有推进里程碑
-plan  规划错误：没达成全部 checks 就 finish、把 iframe / Canvas / Shadow DOM 页面派给快执行器、
-      连续 3 回合子目标重复、主动 abort、回合用完
-unattributed  以上都不符合，交给强模型离线判断并人工抽检
+env   Environment failure: infrastructure error_code (lost instance, upstream unavailable, budget exceeded,
+      envd error); excluded from training.
+exec  Execution error: executor falsely claimed done (claimed_done without advancing any milestone, or claimed_done
+      followed immediately by finish while the task failed), executor failed on a subgoal that succeeded after
+      switching executors, or executor failed without advancing any milestone.
+plan  Planning error: called finish before all checks passed, dispatched an iframe / Canvas / Shadow DOM page
+      to a fast executor, repeated the same subgoal for 3 consecutive turns, explicitly aborted, or exhausted turns.
+unattributed  Matches none of the rules above; handed to a strong model offline with manual spot checks.
 """
 
 from collections import Counter
@@ -19,7 +20,7 @@ ENV_PREFIXES = ("env_", "upstream_unavailable", "budget_exceeded")
 
 
 def advanced(t: PlannerTurn) -> bool:
-    """这一回合是否推进了至少一个里程碑。"""
+    """Whether this turn advanced at least one milestone."""
     return any(v and not t.milestones_before.get(k, False) for k, v in t.milestones_after.items())
 
 
@@ -28,7 +29,7 @@ def has_milestones(t: PlannerTurn) -> bool:
 
 
 def misrouted(executor: str, f: dict) -> bool:
-    """把含 iframe / Canvas / Shadow DOM 的页面派给了快执行器。"""
+    """Dispatched a page containing iframe / Canvas / Shadow DOM to a fast executor."""
     return executor in FAST_EXECUTORS and bool(f.get("has_iframe") or f.get("has_canvas") or f.get("shadow_root_count"))
 
 
@@ -38,21 +39,24 @@ def attribute(ep: Episode) -> Failure | None:
     turns = ep.turns
     calls = [(i, t, t.exec_call) for i, t in enumerate(turns) if t.exec_call]
 
-    # 环境异常
+    # Environment failure
     if ep.failure and ep.failure.category == "env":
         return ep.failure
     for i, _, c in calls:
         if c.error_code and c.error_code.startswith(ENV_PREFIXES):
-            return Failure(category="env", reason=f"基础设施错误 {c.error_code}", turn_index=i)
+            return Failure(category="env", reason=f"infrastructure error {c.error_code}", turn_index=i)
 
-    # 执行错误
+    # Execution error
     last = turns[-1].action if turns else None
     if calls and last and last.get("action") == "finish":
         i, t, c = calls[-1]
-        # 最后一次执行器自报完成、Planner 随即 finish，而环境判定未完成：执行器误报完成（Verifier 最需要的负样本）
-        # 页面本来就不适合快执行器时，这是路由问题，交给后面的规划错误规则
+        # Last executor self-reported done and Planner immediately finished, yet env verification failed:
+        # false completion (the most valuable hard negative for the Verifier).
+        # If the page was unsuitable for a fast executor to begin with, treat it as a routing issue under plan rules.
         if c.status == "claimed_done" and i == len(turns) - 2 and not misrouted(c.executor, t.features):
-            return Failure(category="exec", reason=f"{c.executor} 误报完成：任务 checks 未通过", turn_index=i)
+            return Failure(
+                category="exec", reason=f"{c.executor} falsely claimed done: task checks failed", turn_index=i
+            )
     for i, t, c in calls:
         if (
             c.status == "claimed_done"
@@ -61,7 +65,9 @@ def attribute(ep: Episode) -> Failure | None:
             and not misrouted(c.executor, t.features)
         ):
             return Failure(
-                category="exec", reason=f"{c.executor} 误报完成：「{c.subgoal[:40]}」没有推进任何里程碑", turn_index=i
+                category="exec",
+                reason=f"{c.executor} falsely claimed done: '{c.subgoal[:40]}' advanced no milestones",
+                turn_index=i,
             )
     for i, t, c in calls:
         if c.status == "claimed_done":
@@ -69,32 +75,40 @@ def attribute(ep: Episode) -> Failure | None:
         later = [(j, u) for j, u, d in calls if j > i and d.subgoal == c.subgoal and d.executor != c.executor]
         if any(u.exec_call.status == "claimed_done" and (advanced(u) or not has_milestones(u)) for _, u in later):
             return Failure(
-                category="exec", reason=f"{c.executor} 没完成「{c.subgoal[:40]}」，换执行器后完成", turn_index=i
+                category="exec",
+                reason=f"{c.executor} did not complete '{c.subgoal[:40]}'; succeeded after switching executor",
+                turn_index=i,
             )
         if has_milestones(t) and not advanced(t):
-            return Failure(category="exec", reason=f"{c.executor} 没完成「{c.subgoal[:40]}」：{c.status}", turn_index=i)
+            return Failure(
+                category="exec", reason=f"{c.executor} did not complete '{c.subgoal[:40]}': {c.status}", turn_index=i
+            )
 
-    # 规划错误
+    # Planning error
     for i, t, c in calls:
         if misrouted(c.executor, t.features):
             return Failure(
-                category="plan", reason=f"把含 iframe / Canvas / Shadow DOM 的页面派给了 {c.executor}", turn_index=i
+                category="plan",
+                reason=f"dispatched page with iframe / Canvas / Shadow DOM to {c.executor}",
+                turn_index=i,
             )
     subgoals = [c.subgoal for _, _, c in calls]
     for k in range(len(subgoals) - 2):
         if subgoals[k] == subgoals[k + 1] == subgoals[k + 2]:
-            return Failure(category="plan", reason="连续 3 回合子目标重复", turn_index=calls[k + 2][0])
+            return Failure(
+                category="plan", reason="repeated identical subgoal for 3 consecutive turns", turn_index=calls[k + 2][0]
+            )
     if last and last.get("action") == "finish":
-        return Failure(category="plan", reason="没达成全部 checks 就 finish", turn_index=len(turns) - 1)
+        return Failure(category="plan", reason="called finish before all checks passed", turn_index=len(turns) - 1)
     if last and last.get("action") == "abort":
-        return Failure(category="plan", reason=f"主动放弃：{last.get('reason', '')[:60]}", turn_index=len(turns) - 1)
+        return Failure(category="plan", reason=f"aborted: {last.get('reason', '')[:60]}", turn_index=len(turns) - 1)
     if ep.failure and ep.failure.category == "plan":
         return ep.failure
-    return Failure(category="unattributed", reason="规则都不符合")
+    return Failure(category="unattributed", reason="matched no attribution rule")
 
 
 def summarize(episodes: Iterable[Episode]) -> tuple[Counter, list[tuple[Episode, Failure]]]:
-    """返回各类别计数（成功记为 success）和全部失败样本。"""
+    """Return counts per category (successes recorded as 'success') and all failed episodes."""
     counts: Counter = Counter()
     failures = []
     for ep in episodes:

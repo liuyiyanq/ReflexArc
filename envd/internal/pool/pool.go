@@ -12,10 +12,10 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// State 是实例的状态.
+// State represents the lifecycle state of an instance.
 type State string
 
-// 实例状态机：warming → idle → leased → resetting → idle；创建或回收失败过多进入 quarantined 后被销毁.
+// Instance state machine: warming -> idle -> leased -> resetting -> idle; repeated create or recycle failures move an instance to quarantined before destruction.
 const (
 	StateWarming     State = "warming"
 	StateIdle        State = "idle"
@@ -25,46 +25,46 @@ const (
 	StateQuarantined State = "quarantined"
 )
 
-// 池的错误.
+// Pool errors.
 var (
 	ErrClosed        = errors.New("pool closed")
 	ErrLeaseNotFound = errors.New("lease not found or expired")
 )
 
-// Slot 是池里的一个实例；Data 由 Backend 自己定义和使用.
+// Slot represents a single instance in the pool; Data is defined and owned by Backend.
 type Slot struct {
-	// ID 在池内单调递增，用于租约和容器命名
+	// ID increases monotonically within a pool and is used for lease and container naming.
 	ID int
-	// Index 是组内唯一的槽位号，实例销毁后才能分配给其他实例。
+	// Index is a unique slot number within the group, reusable only after the instance is destroyed.
 	Index int
 	Data  any
 }
 
-// Backend 负责实例背后的真实资源（App 容器、数据库、浏览器）；池只管状态和租约.
+// Backend manages the underlying resources of an instance (app container, database, browser); Pool handles state and leases.
 type Backend interface {
-	// Create 新建实例并准备到可租用状态
+	// Create provisions a new instance and readies it for leasing.
 	Create(ctx context.Context, s *Slot) error
-	// Recycle 在归还后重置实例（重建浏览器、克隆数据），完成后实例回到空闲
+	// Recycle resets an instance after release (relaunching the browser and cloning data) before returning it to idle.
 	Recycle(ctx context.Context, s *Slot) error
-	// Destroy 释放实例的全部资源
+	// Destroy releases all resources owned by the instance.
 	Destroy(ctx context.Context, s *Slot) error
 }
 
-// Config 是一个池的参数.
+// Config configures a Pool.
 type Config struct {
-	// Group 非空时，Reserved 为本应用保底容量，MaxSize 包含可借用的共享名额。
+	// When Group is non-nil, Reserved is this app's guaranteed capacity and MaxSize includes borrowable shared slots.
 	Group    *Group
 	Reserved int
 	Name     string
 	MinIdle  int
 	MaxSize  int
-	// LeaseTTL 是心跳超时：超过这么久没有心跳，租约过期并回收实例
+	// LeaseTTL is the heartbeat timeout: if no heartbeat arrives within this duration, the lease expires and the instance is reclaimed.
 	LeaseTTL time.Duration
-	// MaxLease 是一条轨迹的总时长上限
+	// MaxLease is the maximum total duration of a single trajectory.
 	MaxLease time.Duration
-	// MaxFailures 是同一实例连续失败多少次后剔除
+	// MaxFailures is the consecutive failure threshold before an instance is quarantined.
 	MaxFailures int
-	// OpTimeout 是单次 Create / Recycle / Destroy 的超时
+	// OpTimeout is the timeout for a single Create, Recycle, or Destroy call.
 	OpTimeout time.Duration
 }
 
@@ -83,7 +83,7 @@ func (c *Config) withDefaults() {
 	}
 }
 
-// Lease 是一次租用；Ctx 在归还、心跳超时或超过 MaxLease 时取消.
+// Lease represents an active lease; Ctx is canceled on release, heartbeat timeout, or when MaxLease is reached.
 type Lease struct {
 	ID   string
 	Slot *Slot
@@ -102,7 +102,7 @@ type slotState struct {
 	since    time.Time
 }
 
-// Stats 是池的快照，供指标导出.
+// Stats is a snapshot of pool state for metrics export.
 type Stats struct {
 	ByState     map[State]int
 	Quarantined int64
@@ -110,7 +110,7 @@ type Stats struct {
 	Expired     int64
 }
 
-// Pool 管理同一类实例的创建、租用、回收和剔除.
+// Pool manages creation, leasing, recycling, and quarantine for one class of instances.
 type Pool struct {
 	cfg     Config
 	backend Backend
@@ -130,11 +130,11 @@ type Pool struct {
 	recycled    int64
 	expired     int64
 
-	// createFailures 是连续创建失败的次数，决定下次补位前的退避时长
+	// createFailures counts consecutive creation failures to determine backoff before the next attempt.
 	createFailures int
 }
 
-// New 创建池并启动补位和过期回收协程.
+// New creates a Pool and starts background replenishment and lease-reaping goroutines.
 func New(parent context.Context, cfg Config, backend Backend) (*Pool, error) {
 	if backend == nil {
 		return nil, errors.New("backend is nil")
@@ -163,7 +163,7 @@ func New(parent context.Context, cfg Config, backend Backend) (*Pool, error) {
 	return p, nil
 }
 
-// Acquire 租用一个空闲实例；没有空闲且未达上限时触发新建，然后等待.
+// Acquire leases an idle instance, triggering creation when none are idle and capacity allows, then waiting.
 func (p *Pool) Acquire(ctx context.Context) (*Lease, error) {
 	p.group.mu.Lock()
 	defer p.group.mu.Unlock()
@@ -207,7 +207,7 @@ func (p *Pool) Acquire(ctx context.Context) (*Lease, error) {
 	}
 }
 
-// Heartbeat 续租，返回新的过期时间.
+// Heartbeat extends the lease and returns the new expiration time.
 func (p *Pool) Heartbeat(leaseID string) (time.Time, error) {
 	p.group.mu.Lock()
 	defer p.group.mu.Unlock()
@@ -219,7 +219,7 @@ func (p *Pool) Heartbeat(leaseID string) (time.Time, error) {
 	return st.expires, nil
 }
 
-// Get 返回仍然有效的租约.
+// Get returns a still-active lease.
 func (p *Pool) Get(leaseID string) (*Lease, error) {
 	p.group.mu.Lock()
 	defer p.group.mu.Unlock()
@@ -230,7 +230,7 @@ func (p *Pool) Get(leaseID string) (*Lease, error) {
 	return st.lease, nil
 }
 
-// MarkBroken 标记实例已损坏（如 CDP 断开），归还后直接剔除而不是回收.
+// MarkBroken marks the instance as broken (e.g., CDP disconnected) so it is quarantined instead of recycled on release.
 func (p *Pool) MarkBroken(leaseID string) error {
 	p.group.mu.Lock()
 	defer p.group.mu.Unlock()
@@ -242,7 +242,7 @@ func (p *Pool) MarkBroken(leaseID string) error {
 	return nil
 }
 
-// Release 归还实例：取消租约 context，异步回收后回到空闲.
+// Release returns an instance: cancels its lease context and asynchronously recycles it back to idle.
 func (p *Pool) Release(leaseID string) error {
 	p.group.mu.Lock()
 	defer p.group.mu.Unlock()
@@ -254,7 +254,7 @@ func (p *Pool) Release(leaseID string) error {
 	return nil
 }
 
-// Stats 返回各状态的实例数和累计计数.
+// Stats returns per-state instance counts and cumulative counters.
 func (p *Pool) Stats() Stats {
 	p.group.mu.Lock()
 	defer p.group.mu.Unlock()
@@ -265,7 +265,7 @@ func (p *Pool) Stats() Stats {
 	return s
 }
 
-// Close 停止接收新租用，等后台协程结束后销毁全部实例.
+// Close stops accepting new leases, waits for background goroutines to exit, and destroys all instances.
 func (p *Pool) Close(ctx context.Context) error {
 	p.group.mu.Lock()
 	if p.closed {
@@ -336,7 +336,7 @@ func (p *Pool) findLeaseLocked(leaseID string) (*slotState, error) {
 	return st, nil
 }
 
-// endLeaseLocked 结束租约：先取消租约 context，再进入 resetting 并异步回收.
+// endLeaseLocked terminates a lease: cancels the lease context, transitions to resetting, and starts async recycling.
 func (p *Pool) endLeaseLocked(st *slotState) {
 	st.cancel()
 	st.cancel, st.lease, st.leaseID = nil, nil, ""
@@ -391,7 +391,7 @@ func (p *Pool) recycle(st *slotState) {
 	}
 }
 
-// quarantine 剔除实例：销毁资源后从池中移除，由补位协程新建实例补上.
+// quarantine evicts an instance: destroys its resources and removes it from the pool so replenishLoop can replace it.
 func (p *Pool) quarantine(st *slotState, cause error) {
 	p.group.mu.Lock()
 	st.state = StateQuarantined
@@ -434,7 +434,7 @@ func (p *Pool) createLocked() bool {
 			wait := createBackoff(p.createFailures)
 			p.group.mu.Unlock()
 			slog.Warn("create slot failed", "pool", p.cfg.Name, "slot", st.slot.ID, "retry_in", wait, "err", err)
-			// 退避期间失败的实例仍占着名额，补位协程不会立刻新建，后端故障或配置错误时不会空转刷日志
+			// Keep the failed slot occupied during backoff so replenishLoop does not spin and flood logs on backend or config errors.
 			select {
 			case <-time.After(wait):
 			case <-p.ctx.Done():
@@ -456,7 +456,7 @@ func (p *Pool) createLocked() bool {
 	return true
 }
 
-// createBackoff 是第 n 次连续创建失败后的等待时长：从 1s 起翻倍，最多 30s.
+// createBackoff returns the wait duration after the n-th consecutive creation failure: doubles from 1s up to 30s.
 func createBackoff(n int) time.Duration {
 	const maxBackoff = 30 * time.Second
 	if n > 6 {
@@ -465,7 +465,7 @@ func createBackoff(n int) time.Duration {
 	return min(time.Second<<(n-1), maxBackoff)
 }
 
-// replenishLoop 在保底范围内预热，避免后台补位与其他应用争抢共享名额。
+// replenishLoop pre-warms within reserved capacity so background warming does not compete with other apps for shared slots.
 func (p *Pool) replenishLoop() error {
 	tick := time.NewTicker(200 * time.Millisecond)
 	defer tick.Stop()
@@ -489,7 +489,7 @@ func (p *Pool) replenishLoop() error {
 	}
 }
 
-// reapLoop 回收心跳超时或超过 MaxLease 的租约，Worker 崩溃时实例不会泄漏.
+// reapLoop reclaims leases that missed heartbeats or exceeded MaxLease so instances never leak if a worker crashes.
 func (p *Pool) reapLoop() error {
 	tick := time.NewTicker(200 * time.Millisecond)
 	defer tick.Stop()
@@ -525,7 +525,7 @@ func (p *Pool) countLocked(s State) int {
 	return n
 }
 
-// notifyLocked 唤醒所有等待状态变化的协程.
+// notifyLocked wakes all goroutines waiting on state changes.
 func (p *Pool) notifyLocked() {
 	close(p.group.changed)
 	p.group.changed = make(chan struct{})

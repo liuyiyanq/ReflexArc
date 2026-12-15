@@ -1,15 +1,16 @@
-"""RL-03：把 Agent Loop 接进 verl 0.9.1 的异步多轮接口（只在装了 rl extra 的 Linux 环境里导入）。
+"""RL-03: Integrate Agent Loop with verl 0.9.1's async multi-turn interface (imported only on Linux with `rl` extra).
 
-每条轨迹：verl 给出任务 id 和 seed → 用 VerlPolicy（Planner 走 verl 的 vLLM 服务）跑一遍完整的 Agent Loop
-→ 按 RL-04 的奖励函数打分，直接写进 reward_score，verl 不再另算奖励。环境异常的轨迹按 to_sample 的约定把 mask 置 0，
-优势估计器 grpo_drop_env 据此剔除。
+Per episode: verl supplies task_id and seed -> run a full Agent Loop via VerlPolicy (Planner served by verl's vLLM)
+-> score with RL-04's reward function and write directly to reward_score so verl does not recompute rewards.
+Environment-failure episodes get an all-zero mask per `to_sample`, which `grpo_drop_env` uses to drop them.
 
-启动时需要：
+Required launch flags:
 - actor_rollout_ref.rollout.agent.agent_loop_config_path=configs/rl_agent_loop.yaml
 - algorithm.adv_estimator=grpo_drop_env
 - +ray_kwargs.ray_init.runtime_env.worker_process_setup_hook=reflexarc.rl.verl_agent_loop.setup
-  （verl 的 Ray worker 是独立进程，靠这个钩子在每个进程里注册优势估计器）
-- 环境变量 REFLEXARC_RL_CONFIG 指向 envd、Verifier、奖励参考值等配置（默认 configs/rl.yaml）
+  (verl Ray workers run in separate processes and register the advantage estimator via this hook)
+- Environment variable REFLEXARC_RL_CONFIG pointing to envd, Verifier, and reward-reference settings
+  (default: configs/rl.yaml)
 """
 
 import asyncio
@@ -37,13 +38,14 @@ from reflexarc.rollout.loop import AgentLoop, LoopConfig
 from reflexarc.verifier.client import HttpVerifier
 
 ADV_ESTIMATOR = "grpo_drop_env"
-# 每回合 Planner 的生成上限，和采 SFT 数据时 teacher 的一致（正常动作不到 100 token）。
-# 不设时 vLLM 用剩余的 response_length，偶尔一条失控的回合会连续生成上万 token，拖住整步生成。
+# Per-turn Planner generation cap, matching the teacher during SFT data collection (normal actions are <100 tokens).
+# Without a cap, vLLM uses the remaining response_length and a runaway turn can emit tens of thousands of tokens,
+# stalling the entire generation step.
 TURN_MAX_TOKENS = 300
 
 
 def setup() -> None:
-    """Ray worker_process_setup_hook：注册优势估计器。重复导入时不重复注册。"""
+    """Ray worker_process_setup_hook: register the advantage estimator idempotently."""
     if ADV_ESTIMATOR not in ADV_ESTIMATOR_REGISTRY:
         register_adv_est(ADV_ESTIMATOR)(grpo_drop_env_advantage)
 
@@ -56,13 +58,14 @@ class RLConfig:
     envd: str = "127.0.0.1:50051"
     models: str = "configs/models.yaml"
     reward_refs: str = "configs/reward_refs.json"
-    # 任务目录结构为 <app>/tasks/*.yaml，可切换到自定义任务集。
+    # Task directory layout is <app>/tasks/*.yaml; can point to a custom task set.
     tasks_dir: str = "apps"
-    # 为空则不接 Verifier，Planner 看不到 p_done
+    # Empty disables the Verifier, so the Planner will not see p_done
     verifier_url: str = ""
     trajectories: str = "runs/rl-rollouts"
     split: str = "rl"
-    # 同一任务的 G 条轨迹挤在同一个应用池里排队，180 秒的默认超时不够，超时会被当成环境异常剔除
+    # All G episodes for the same task queue on the same app pool; the 180s default timeout is too short
+    # and would falsely mark queued episodes as environment failures.
     reset_timeout_s: float = 1800.0
 
     @classmethod
@@ -73,7 +76,7 @@ class RLConfig:
 
 @dataclass
 class Resources:
-    """每个 worker 进程一份：envd 连接、执行器、网关、Verifier 客户端、轨迹写入器和奖励参考值。"""
+    """Per-worker singleton resources: envd client, executors, gateway, Verifier client, writer, and reward refs."""
 
     cfg: RLConfig
     tasks: dict[str, TaskSpec]
@@ -88,8 +91,8 @@ class Resources:
 
 
 _resources: Resources | None = None
-# 本进程最近一次生成用的权重版本。verl 统计轨迹陈旧度时要求每条都有版本号，
-# 一次都没生成就失败的轨迹（如 Reset 失败）借用它
+# Weight version used by the most recent generation in this process. verl requires every episode to carry
+# a version when computing staleness; episodes that fail before any generation (e.g., Reset failure) borrow this.
 _last_global_steps = 0
 _resources_lock = asyncio.Lock()
 
@@ -98,7 +101,7 @@ async def get_resources() -> Resources:
     global _resources
     async with _resources_lock:
         if _resources is None:
-            # verl 的 worker 是独立进程，API key 要在这里从仓库根目录的 .env 读进来
+            # verl workers run in separate processes, so load API keys from the repo root .env here
             load_dotenv(Path(".env"))
             cfg = RLConfig.load()
             gw = Gateway(GatewayConfig.load(Path(cfg.models)))
@@ -119,7 +122,7 @@ async def get_resources() -> Resources:
 
 
 class VerlBackend:
-    """把 verl 的 Continuous Token 拼接和 vLLM 生成接口包成 VerlPolicy 需要的 TokenBackend。"""
+    """Wrap verl's Continuous Token merging and vLLM generation APIs as the TokenBackend expected by VerlPolicy."""
 
     def __init__(self, loop: AgentLoopBase, sampling_params: dict, metrics: dict) -> None:
         self.loop = loop

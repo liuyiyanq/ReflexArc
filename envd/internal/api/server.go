@@ -1,4 +1,4 @@
-// Package api 实现 envd 的 gRPC handler：把环境池、观测、动作和判定组装成 EnvService.
+// Package api implements the envd gRPC handler, composing pools, observation, actions, and verification into EnvService.
 package api
 
 import (
@@ -25,22 +25,22 @@ import (
 	"github.com/liuyiyanq/ReflexArc/envd/internal/verify"
 )
 
-// maxResetAttempts 是 Reset 遇到坏实例时最多尝试的实例数.
+// maxResetAttempts is the maximum number of instances Reset will try when encountering broken instances.
 const maxResetAttempts = 3
 
-// Fixture 是一个 fixture 对应的池及其参数.
+// Fixture pairs a pool with its resetter and configuration.
 type Fixture struct {
 	Pool     *pool.Pool
 	Resetter *reset.Resetter
-	// Now 是 fixture 的冻结时间
+	// Now is the frozen timestamp for the fixture.
 	Now time.Time
 }
 
-// Deps 是 Server 的依赖.
+// Deps holds dependencies for Server.
 type Deps struct {
-	// Tasks 以任务 id 为键
+	// Tasks is keyed by task ID.
 	Tasks map[string]*verify.Task
-	// Fixtures 以 fixture 名为键，任务的 fixture 字段决定从哪个池取实例
+	// Fixtures is keyed by fixture name; a task's fixture field selects which pool to acquire from.
 	Fixtures    map[string]*Fixture
 	DB          *sql.DB
 	Redis       *redis.Options
@@ -49,7 +49,7 @@ type Deps struct {
 	Metrics     *Metrics
 }
 
-// session 是一次租约期间 envd 持有的页面连接和判定依赖.
+// session holds the page connection and verification dependencies owned by envd for a single lease.
 type session struct {
 	mu     sync.Mutex
 	pool   *pool.Pool
@@ -62,7 +62,7 @@ type session struct {
 	cancel func()
 }
 
-// Server 实现 envv1.EnvServiceServer.
+// Server implements envv1.EnvServiceServer.
 type Server struct {
 	envv1.UnimplementedEnvServiceServer
 	deps Deps
@@ -71,7 +71,7 @@ type Server struct {
 	sessions map[string]*session
 }
 
-// NewServer 创建 Server.
+// NewServer constructs a Server.
 func NewServer(deps Deps) *Server {
 	if deps.StepTimeout == 0 {
 		deps.StepTimeout = 30 * time.Second
@@ -82,7 +82,7 @@ func NewServer(deps Deps) *Server {
 	return &Server{deps: deps, sessions: map[string]*session{}}
 }
 
-// Reset 从任务对应的池里租一个实例，按 seed 重置 App，打开起始页.
+// Reset leases an instance from the task's pool, resets the app with the given seed, and opens the start page.
 func (s *Server) Reset(ctx context.Context, req *envv1.ResetRequest) (*envv1.ResetResponse, error) {
 	task, ok := s.deps.Tasks[req.GetTaskId()]
 	if !ok {
@@ -94,7 +94,7 @@ func (s *Server) Reset(ctx context.Context, req *envv1.ResetRequest) (*envv1.Res
 	}
 	var lease *pool.Lease
 	var sess *session
-	// 空闲实例可能已经坏了（如 App 容器退出）：剔除后换一个实例重试
+	// An idle instance may already be broken (e.g., app container exited): quarantine it and retry with another.
 	for attempt := 1; ; attempt++ {
 		start := time.Now()
 		l, err := fx.Pool.Acquire(ctx)
@@ -121,7 +121,7 @@ func (s *Server) Reset(ctx context.Context, req *envv1.ResetRequest) (*envv1.Res
 	s.mu.Lock()
 	s.sessions[lease.ID] = sess
 	s.mu.Unlock()
-	// 租约结束（归还、过期）时断开页面连接
+	// Close the page connection when the lease ends (released or expired).
 	context.AfterFunc(lease.Ctx, func() {
 		s.mu.Lock()
 		delete(s.sessions, lease.ID)
@@ -145,7 +145,7 @@ func (s *Server) openSession(ctx context.Context, fx *Fixture, lease *pool.Lease
 	if err := fx.Resetter.ResetApp(ctx, env.Inst, seed, fx.Now); err != nil {
 		return nil, err
 	}
-	// 页面连接跟随租约，而不是这次 RPC
+	// Tie the page connection lifetime to the lease rather than this RPC.
 	tab, cancelTab, err := sandbox.AttachPage(lease.Ctx, env.Browser.CDPURL)
 	if err != nil {
 		return nil, err
@@ -178,7 +178,7 @@ func (s *Server) openSession(ctx context.Context, fx *Fixture, lease *pool.Lease
 	}, nil
 }
 
-// Observe 采集观测，并附上里程碑判定.
+// Observe captures an observation along with milestone evaluation results.
 func (s *Server) Observe(ctx context.Context, req *envv1.ObserveRequest) (*envv1.Observation, error) {
 	sess, err := s.session(req.GetEnvId())
 	if err != nil {
@@ -211,7 +211,7 @@ func (s *Server) Observe(ctx context.Context, req *envv1.ObserveRequest) (*envv1
 	}, nil
 }
 
-// Step 执行一个原子动作.
+// Step executes a single atomic action.
 func (s *Server) Step(ctx context.Context, req *envv1.StepRequest) (*envv1.StepResponse, error) {
 	sess, err := s.session(req.GetEnvId())
 	if err != nil {
@@ -231,7 +231,7 @@ func (s *Server) Step(ctx context.Context, req *envv1.StepRequest) (*envv1.StepR
 	return &envv1.StepResponse{}, nil
 }
 
-// Verify 按任务定义检查真实状态.
+// Verify evaluates ground-truth state against the task definition.
 func (s *Server) Verify(ctx context.Context, req *envv1.VerifyRequest) (*envv1.VerifyResponse, error) {
 	sess, err := s.session(req.GetEnvId())
 	if err != nil {
@@ -245,7 +245,7 @@ func (s *Server) Verify(ctx context.Context, req *envv1.VerifyRequest) (*envv1.V
 	return &envv1.VerifyResponse{Success: ok, Checks: checks}, nil
 }
 
-// Heartbeat 续租.
+// Heartbeat extends the lease.
 func (s *Server) Heartbeat(_ context.Context, req *envv1.HeartbeatRequest) (*envv1.HeartbeatResponse, error) {
 	sess, err := s.session(req.GetEnvId())
 	if err != nil {
@@ -258,7 +258,7 @@ func (s *Server) Heartbeat(_ context.Context, req *envv1.HeartbeatRequest) (*env
 	return &envv1.HeartbeatResponse{LeaseExpiresAt: timestamppb.New(expires)}, nil
 }
 
-// Release 归还实例.
+// Release returns the instance to its pool.
 func (s *Server) Release(_ context.Context, req *envv1.ReleaseRequest) (*envv1.ReleaseResponse, error) {
 	sess, err := s.session(req.GetEnvId())
 	if err != nil {
@@ -280,7 +280,7 @@ func (s *Server) session(envID string) (*session, error) {
 	return sess, nil
 }
 
-// checkBroken 在浏览器进程已经退出时标记实例损坏，归还后直接剔除.
+// checkBroken marks the instance broken if its browser process has already exited so it will be quarantined on release.
 func (s *Server) checkBroken(sess *session) {
 	select {
 	case <-sess.env.Browser.Done():
@@ -299,7 +299,7 @@ func (s *Server) verifyEnv(sess *session, answer string) verify.Env {
 	}
 }
 
-// mergeContext 组合三级 context：租约级 context 是父级，RPC 的取消也会传下来，再加单次调用的超时.
+// mergeContext combines three levels of context: the lease context as parent, RPC cancellation propagated down, plus a per-call timeout.
 func mergeContext(lease, rpc context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithTimeout(lease, timeout)
 	stop := context.AfterFunc(rpc, cancel)

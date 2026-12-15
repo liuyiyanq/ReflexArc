@@ -1,39 +1,46 @@
 #!/usr/bin/env bash
-# GPU 窗口 2：verl GRPO 训练 Planner（RL-05 小规模、RL-06 正式）。
+# GPU Window 2: verl GRPO training for Planner (RL-05 small-scale, RL-06 full run).
 #
 #   MODEL=runs/sft-merged STEPS=5 EXP=smoke bash scripts/gpu/rl_train.sh
 #
-# 前置：envd 已起（configs/rl.yaml 的 envd 地址）、仅在配置 verifier_url 时需要 Verifier 服务、
-#      runs/rl-data/{train,val}.parquet 已生成（scripts/rl_dataset.py；别的数据集用 TRAIN_FILE / VAL_FILE 指定）；
-#      每个 checkpoint 约 8.6GB，默认留 8 个，磁盘小时用 KEEP_CKPT 调小；内存小时用 AGENT_WORKERS 减少 rollout worker；
-#      显存大（如 96G）时 OFFLOAD=false 不把参数卸载到主机内存，ROLLOUT_GPU_UTIL 调 vLLM 的显存占比；
-#      rl 环境已装（UV_PROJECT_ENVIRONMENT）、
-#      仓库根目录有 .env，执行器的 API 可访问。
-#      envd 用 configs/envd.rl.yaml（按应用保底，剩余容量共享）：同一任务的 G 条轨迹会挤在同一个池子里。
+# Prerequisites: envd running (address in configs/rl.yaml), Verifier service running only if verifier_url is set,
+#      runs/rl-data/{train,val}.parquet generated (via scripts/rl_dataset.py; override with TRAIN_FILE / VAL_FILE);
+#      each checkpoint is ~8.6 GB (8 kept by default; lower KEEP_CKPT on smaller disks; lower AGENT_WORKERS on less RAM);
+#      on high-VRAM GPUs (e.g., 96 GB), set OFFLOAD=false to skip CPU offload and tune ROLLOUT_GPU_UTIL for vLLM;
+#      rl venv installed (UV_PROJECT_ENVIRONMENT);
+#      .env present at repo root with reachable executor APIs.
+#      Run envd with configs/envd.rl.yaml (per-app reserved slots + shared overflow) since G trajectories for a task hit the same pool.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-: "${MODEL:=Qwen/Qwen3-VL-4B-Instruct}" # RL-02 SFT 之后换成合并了 LoRA 的 checkpoint
+: "${MODEL:=Qwen/Qwen3-VL-4B-Instruct}" # swap to the LoRA-merged checkpoint after RL-02 SFT
 : "${STEPS:=150}"
 : "${TASKS_PER_STEP:=16}"
 : "${GROUP:=8}"
 : "${EXP:=grpo}"
 : "${RESPONSE_LEN:=10000}"
 MAX_LEN=$((4096 + RESPONSE_LEN))
-# 动态 batch 每个 micro-batch 的 token 预算，至少放得下一条最长的序列
+# Per-micro-batch token budget for dynamic batching; must fit at least the longest sequence
 MB_TOKENS=$((MAX_LEN > 16384 ? MAX_LEN : 16384))
 export REFLEXARC_RL_CONFIG="${REFLEXARC_RL_CONFIG:-configs/rl.yaml}"
 export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-/data/venv-rl}"
-# FlashInfer 的采样算子启动时要用 nvcc 现编，租来的机器只有驱动没有 CUDA 工具链，退回 PyTorch 采样；
-# 单卡 24GB 放不下 fp32 的 4B 训练侧模型加 vLLM：LoRA 下基座不训练，训练侧和参考模型都用 bf16，
-# FSDP2 的 CPU 卸载策略让参数常驻 CPU（内存 94GB）、算到哪层搬哪层。LoRA 同步权重时 verl 会把整份训练侧模型
-# 搬回 GPU 再取 LoRA 部分，和 vLLM 的 9GB 权重叠在一起放不下，卸载策略下会跳过这一步；
-# 同理没装 flash-attn（verl 的 fsdp extra 要按 CUDA 版本装预编译包），训练侧用 PyTorch 的 sdpa，去填充也依赖 flash-attn，一并关掉。
-# vLLM 分到 0.55 张卡，扣掉权重后 KV 缓存只剩约 2GB：最大长度按 prompt + response 设，关掉 CUDA graph 省下它预留的显存。
-# logprob 和熵按 512 个位置分块算（use_fused_kernels），不一次性展开全词表 logits：回复 9k token 时后者要 20GB 以上。
-# CPU 卸载下每个 micro-batch 都要把整份参数搬上 GPU 一次，按 token 预算动态打包能少搬几倍（训练阶段 vLLM 在休眠，显存够）。
-# checkpoint 每个约 8.6GB（含完整的训练侧模型），150 步每 10 步存一次会有 15 个，只留最近 8 个（约 70GB）。
-# agent loop 不回传逐 token 概率，关掉 rollout 与训练侧概率对比的调试指标（它要读 rollout_log_probs）
+# FlashInfer sampling kernels JIT-compile via nvcc at startup; rented machines have drivers without the CUDA toolkit,
+# so fall back to PyTorch sampling.
+# A single 24 GB GPU cannot fit an fp32 4B actor alongside vLLM: with LoRA the base weights are frozen, so both
+# actor and ref use bf16, and FSDP2 CPU offload keeps parameters in host RAM (94 GB) and streams layers on demand.
+# During LoRA weight sync, verl normally moves the full actor back to GPU before extracting LoRA adapters, which
+# would OOM next to vLLM's 9 GB weights; offload_policy skips that step.
+# Likewise, flash-attn is not installed (verl's fsdp extra needs CUDA-matched prebuilt wheels), so training uses
+# PyTorch sdpa and disables remove-padding (which also requires flash-attn).
+# vLLM gets 0.55 of the GPU, leaving ~2 GB for KV cache after weights: cap max_model_len at prompt + response and
+# disable CUDA graphs (enforce_eager) to save reserved VRAM.
+# Compute logprobs and entropy in 512-token chunks (use_fused_kernels) instead of materializing full-vocab logits
+# at once (which takes >20 GB for a 9k-token response).
+# With CPU offload, every micro-batch transfers all parameters to GPU once, so dynamic token-budget packing cuts
+# transfers by several-fold (vLLM sleeps during training, leaving ample VRAM).
+# Each checkpoint is ~8.6 GB (including full actor weights); 150 steps saved every 10 steps produces 15 checkpoints,
+# so retain only the latest 8 (~70 GB).
+# The agent loop does not return per-token logprobs, so disable rollout-vs-actor logprob diff metrics (calculate_log_probs=false).
 export VLLM_USE_FLASHINFER_SAMPLER=0
 
 uv run --frozen --extra rl python -m verl.trainer.main_ppo \

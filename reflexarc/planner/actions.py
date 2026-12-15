@@ -1,4 +1,4 @@
-"""Planner 的动作空间与解析：dispatch / finish / abort，非法输出给出具体原因。"""
+"""Planner action space and parser: dispatch / finish / abort, with specific error reasons for invalid outputs."""
 
 import json
 import re
@@ -28,7 +28,7 @@ PlannerAction = Dispatch | Finish | Abort
 
 
 class ActionParseError(ValueError):
-    """输出不合法：本回合按无操作处理，原因放进下一回合的观测，并计格式惩罚。"""
+    """Invalid output: treated as a no-op for this turn; reason is passed to the next observation with a penalty."""
 
 
 _FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.S)
@@ -40,46 +40,46 @@ def parse_action(text: str, executors: set[str], default_max_steps: int = 6) -> 
     if m := _FENCE.match(raw):
         raw = m.group(1)
     else:
-        # teacher 偶尔只写半个围栏（结尾多一个 ```），去掉落单的围栏符号再解析
+        # Teacher occasionally writes half a fence (trailing ```); strip stray fence markers before parsing
         raw = _STRAY_FENCE.sub("", raw).strip()
     if not raw:
-        raise ActionParseError("输出为空")
+        raise ActionParseError("Output is empty")
     try:
         obj = json.loads(raw)
     except json.JSONDecodeError as e:
-        raise ActionParseError(f"不是合法的 JSON：{e.msg}") from e
+        raise ActionParseError(f"Not valid JSON: {e.msg}") from e
     if not isinstance(obj, dict):
-        raise ActionParseError("须输出一个 JSON 对象")
+        raise ActionParseError("Must output a JSON object")
 
     kind = obj.get("action")
     if kind == "dispatch":
         executor = obj.get("executor")
         if executor not in executors:
-            raise ActionParseError(f"executor 须是 {sorted(executors)} 之一，收到 {executor!r}")
+            raise ActionParseError(f"executor must be one of {sorted(executors)}, got {executor!r}")
         subgoal = obj.get("subgoal")
         if not isinstance(subgoal, str) or not subgoal.strip():
-            raise ActionParseError("dispatch 缺少 subgoal")
+            raise ActionParseError("dispatch is missing subgoal")
         steps = obj.get("max_steps", default_max_steps)
         if isinstance(steps, bool) or not isinstance(steps, int) or not 1 <= steps <= MAX_STEPS_LIMIT:
-            raise ActionParseError(f"max_steps 须是 1 到 {MAX_STEPS_LIMIT} 的整数")
+            raise ActionParseError(f"max_steps must be an integer between 1 and {MAX_STEPS_LIMIT}")
         _no_extra(obj, {"action", "executor", "subgoal", "max_steps"})
         return Dispatch(executor=executor, subgoal=subgoal.strip(), max_steps=steps)
     if kind == "finish":
         answer = obj.get("answer", "")
         if not isinstance(answer, str | int | float) or isinstance(answer, bool):
-            raise ActionParseError("answer 须是字符串或数字")
+            raise ActionParseError("answer must be a string or number")
         _no_extra(obj, {"action", "answer"})
         return Finish(answer=str(answer))
     if kind == "abort":
         reason = obj.get("reason")
         if not isinstance(reason, str) or not reason.strip():
-            raise ActionParseError("abort 缺少 reason")
+            raise ActionParseError("abort is missing reason")
         _no_extra(obj, {"action", "reason"})
         return Abort(reason=reason.strip())
-    raise ActionParseError(f"action 须是 dispatch、finish 或 abort，收到 {kind!r}")
+    raise ActionParseError(f"action must be dispatch, finish, or abort, got {kind!r}")
 
 
 def _no_extra(obj: dict, allowed: set[str]) -> None:
     extra = set(obj) - allowed
     if extra:
-        raise ActionParseError(f"多余的字段：{sorted(extra)}")
+        raise ActionParseError(f"Unexpected fields: {sorted(extra)}")

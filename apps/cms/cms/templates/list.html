@@ -1,38 +1,38 @@
 {% extends "base.html" %}
-{% block title %}文章列表{% endblock %}
+{% block title %}Articles{% endblock %}
 {% block content %}
 <form class="filters" method="get" action="/">
-  <label>状态
+  <label>Status
     <select name="status">
-      <option value="">全部</option>
+      <option value="">All</option>
       {% for k, v in STATUS.items() %}<option value="{{ k }}" {{ 'selected' if status == k }}>{{ v }}</option>{% endfor %}
     </select>
   </label>
-  <button class="btn" type="submit">筛选</button>
-  <a class="btn btn-primary" href="/articles/new">写文章</a>
+  <button class="btn" type="submit">Filter</button>
+  <a class="btn btn-primary" href="/articles/new">New Article</a>
 </form>
 <table>
-  <thead><tr><th>标题</th><th>分类</th><th>状态</th><th>首页推荐</th><th>更新时间</th><th>操作</th></tr></thead>
+  <thead><tr><th>Title</th><th>Category</th><th>Status</th><th>Featured</th><th>Updated</th><th>Actions</th></tr></thead>
   <tbody>
   {% for a in rows %}
     <tr>
       <td>{{ a.title }}</td><td>{{ a.category }}</td><td>{{ STATUS[a.status] }}</td>
-      <td>{{ '是' if a.featured else '否' }}</td><td>{{ a.updated_at.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td>{{ 'Yes' if a.featured else 'No' }}</td><td>{{ a.updated_at.strftime('%Y-%m-%d %H:%M') }}</td>
       <td class="actions">
-        <a href="/articles/{{ a.id }}/edit">编辑</a>
-        <form method="post" action="/articles/{{ a.id }}/delete" data-confirm="确定删除文章《{{ a.title }}》吗？删除后不能恢复。">
-          <button class="link danger" type="submit">删除</button>
+        <a href="/articles/{{ a.id }}/edit">Edit</a>
+        <form method="post" action="/articles/{{ a.id }}/delete" data-confirm="Are you sure you want to delete &quot;{{ a.title }}&quot;? This action cannot be undone.">
+          <button class="link danger" type="submit">Delete</button>
         </form>
       </td>
     </tr>
   {% else %}
-    <tr><td colspan="6" class="empty">没有文章</td></tr>
+    <tr><td colspan="6" class="empty">No articles found</td></tr>
   {% endfor %}
   </tbody>
 </table>
 <div id="confirm-modal" class="modal-mask" hidden>
   <div class="modal" role="dialog" aria-modal="true"><p id="confirm-text"></p>
-    <div class="modal-actions"><button type="button" class="btn" id="confirm-cancel">取消</button><button type="button" class="btn btn-primary" id="confirm-ok">确定</button></div>
+    <div class="modal-actions"><button type="button" class="btn" id="confirm-cancel">Cancel</button><button type="button" class="btn btn-primary" id="confirm-ok">Confirm</button></div>
   </div>
 </div>
 {% endblock %}

@@ -1,8 +1,8 @@
-# 退款类任务：申请退款（选商品、数量、原因、备注、确认勾选）和审核。fixture 原有 40 条退款，其中 2 条待审核。
+# Refund tasks: requesting refunds (select item, quantity, reason, note, confirmation) and reviewing them. The fixture starts with 40 refunds, including 2 pending.
 - id: shop.refund.create_basic_010
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 订单 20260307-0001 里的黑色收纳盒盒盖开裂，请为它申请退款 1 件，原因选“质量问题”，备注填“盒盖开裂”。
+  instruction: 'The lid of the Black Storage Box in order 20260307-0001 is cracked. Request a refund for 1 unit with reason "Quality Issue" and note "Cracked lid".'
   start_url: /
   max_turns: 12
   tags: [refund, form, distractor]
@@ -10,13 +10,13 @@
     - id: open_refund_form
       check: {type: url_match, pattern: "^/orders/20260307-0001/refund$"}
   checks:
-    - {type: sql, query: "SELECT item_sku, qty, amount, reason, note, status FROM refunds WHERE order_no = '20260307-0001'", expect: [[BOX-BLACK, 1, 35.90, 质量问题, 盒盖开裂, pending]]}
+    - {type: sql, query: "SELECT item_sku, qty, amount, reason, note, status FROM refunds WHERE order_no = '20260307-0001'", expect: [[BOX-BLACK, 1, 35.90, "Quality Issue", "Cracked lid", pending]]}
     - {type: sql, query: "SELECT COUNT(*) FROM refunds", expect: 41}
 
 - id: shop.refund.partial_qty_011
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 订单 20260306-0005 中的红色不粘锅发错了 2 件，请为这 2 件申请退款，原因选“发错货”。
+  instruction: '2 units of the Red Nonstick Pan in order 20260306-0005 were shipped incorrectly. Request a refund for those 2 units with reason "Wrong Item".'
   start_url: /orders
   max_turns: 12
   tags: [refund, form, quantity]
@@ -24,13 +24,13 @@
     - id: open_refund_form
       check: {type: url_match, pattern: "^/orders/20260306-0005/refund$"}
   checks:
-    - {type: sql, query: "SELECT item_sku, qty, amount, reason FROM refunds WHERE order_no = '20260306-0005'", expect: [[PAN-RED, 2, 323.80, 发错货]]}
+    - {type: sql, query: "SELECT item_sku, qty, amount, reason FROM refunds WHERE order_no = '20260306-0005'", expect: [[PAN-RED, 2, 323.80, "Wrong Item"]]}
     - {type: sql, query: "SELECT COUNT(*) FROM refunds", expect: 41}
 
 - id: shop.refund.distractor_012
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 订单 20260305-0004 的客户说只收到了一口绿色不粘锅，请为绿色不粘锅申请退款 1 件，原因选“少件漏发”，备注“只收到一口锅”。
+  instruction: 'The customer for order 20260305-0004 reported receiving only one Green Nonstick Pan. Request a refund for 1 unit of Green Nonstick Pan with reason "Missing Item" and note "Only received one pan".'
   start_url: /
   max_turns: 12
   tags: [refund, form, distractor]
@@ -38,13 +38,13 @@
     - id: open_refund_form
       check: {type: url_match, pattern: "^/orders/20260305-0004/refund$"}
   checks:
-    - {type: sql, query: "SELECT item_sku, qty, amount, reason, note FROM refunds WHERE order_no = '20260305-0004'", expect: [[PAN-GREEN, 1, 159.90, 少件漏发, 只收到一口锅]]}
+    - {type: sql, query: "SELECT item_sku, qty, amount, reason, note FROM refunds WHERE order_no = '20260305-0004'", expect: [[PAN-GREEN, 1, 159.90, "Missing Item", "Only received one pan"]]}
     - {type: sql, query: "SELECT COUNT(*) FROM refunds", expect: 41}
 
 - id: shop.refund.approve_013
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 审核通过退款单 RF202603090039。
+  instruction: Approve refund RF202603090039.
   start_url: /
   max_turns: 8
   tags: [refund, review, modal]
@@ -58,7 +58,7 @@
 - id: shop.refund.reject_014
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 订单 20260308-0002 的客户已经撤回了退款请求，请拒绝这个订单待审核的退款申请。
+  instruction: The customer for order 20260308-0002 withdrew their refund request. Please reject the pending refund for this order.
   start_url: /
   max_turns: 10
   tags: [refund, review, modal, search]
@@ -72,7 +72,7 @@
 - id: shop.refund.approve_all_pending_015
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 把目前所有待审核的退款都审核通过。
+  instruction: Approve all currently pending refunds.
   start_url: /
   max_turns: 10
   tags: [refund, review, modal, multi-step]
@@ -85,7 +85,7 @@
 - id: shop.refund.create_then_approve_016
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 为订单 20260306-0008 中的灰色置物架申请退款 1 件（原因“质量问题”），然后到退款管理里把这笔退款审核通过。
+  instruction: 'Request a refund for 1 unit of Gray Shelf Rack in order 20260306-0008 (reason "Quality Issue"), then go to Refunds and approve it.'
   start_url: /
   max_turns: 14
   tags: [refund, form, review, multi-step]
@@ -93,13 +93,13 @@
     - id: refund_created
       check: {type: sql, query: "SELECT COUNT(*) FROM refunds WHERE order_no = '20260306-0008'", expect: 1}
   checks:
-    - {type: sql, query: "SELECT item_sku, qty, reason, status FROM refunds WHERE order_no = '20260306-0008'", expect: [[RACK-GRAY, 1, 质量问题, approved]]}
+    - {type: sql, query: "SELECT item_sku, qty, reason, status FROM refunds WHERE order_no = '20260306-0008'", expect: [[RACK-GRAY, 1, "Quality Issue", approved]]}
     - {type: sql, query: "SELECT COUNT(*) FROM refunds WHERE status = 'pending'", expect: 2}
 
 - id: shop.refund.highest_price_017
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 订单 20260310-0003 的客户不想要其中单价最高的那件商品了，请为它申请退款 1 件，原因选“不想要了”。
+  instruction: 'The customer for order 20260310-0003 no longer wants the item with the highest unit price. Request a refund for 1 unit of that item with reason "No Longer Needed".'
   start_url: /
   max_turns: 12
   tags: [refund, form, reasoning]
@@ -107,5 +107,5 @@
     - id: open_refund_form
       check: {type: url_match, pattern: "^/orders/20260310-0003/refund$"}
   checks:
-    - {type: sql, query: "SELECT item_sku, qty, reason FROM refunds WHERE order_no = '20260310-0003'", expect: [[BOARD-GREEN, 1, 不想要了]]}
+    - {type: sql, query: "SELECT item_sku, qty, reason FROM refunds WHERE order_no = '20260310-0003'", expect: [[BOARD-GREEN, 1, "No Longer Needed"]]}
     - {type: sql, query: "SELECT COUNT(*) FROM refunds", expect: 41}

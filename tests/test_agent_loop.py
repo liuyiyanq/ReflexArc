@@ -15,7 +15,7 @@ from reflexarc.rollout.policy import Decision, RuleRouter, VerifierRouter
 from reflexarc.rollout.runner import run_batch
 
 TASK = TaskSpec(
-    id="shop.order.ship_by_no_001", app="shop-admin", fixture="tpl_shop_v1", instruction="发货", max_turns=4
+    id="shop.order.ship_by_no_001", app="shop-admin", fixture="tpl_shop_v1", instruction="Ship", max_turns=4
 )
 
 
@@ -69,7 +69,7 @@ class FakeExecutor:
     async def run(self, req, env):
         self.calls.append(req.subgoal)
         await asyncio.sleep(0.01)
-        return self.results.pop(0) if self.results else ExecResult(status="claimed_done", message="完成")
+        return self.results.pop(0) if self.results else ExecResult(status="claimed_done", message="Done")
 
 
 def make_loop(tmp_path: Path, client, fast_results, vision_results, policy=None, verifier=None):
@@ -87,7 +87,7 @@ def make_loop(tmp_path: Path, client, fast_results, vision_results, policy=None,
     return loop, executors
 
 
-def done(msg="完成", usd=0.001):
+def done(msg="Done", usd=0.001):
     return ExecResult(status="claimed_done", message=msg, cost=Cost(api_usd=usd, input_tokens=100))
 
 
@@ -108,7 +108,7 @@ def done(msg="完成", usd=0.001):
     ],
 )
 def test_rule_router_episode(tmp_path, features, fast_results, vision_results, want_calls, want_failure) -> None:
-    # 假环境的判定结果与场景一致：执行器没完成时 Verify 也不会成功
+    # Fake env verdict matches scenario: Verify also fails when the executor did not finish
     client = FakeClient(features=features, success=want_failure is None)
     loop, executors = make_loop(tmp_path, client, fast_results, vision_results)
     ep = asyncio.run(loop.run(TASK, seed=3))
@@ -117,11 +117,11 @@ def test_rule_router_episode(tmp_path, features, fast_results, vision_results, w
     assert ep.success == (want_failure is None)
     assert (ep.failure.category if ep.failure else None) == want_failure
     assert client.released == 1
-    assert list(read_episodes(tmp_path)) == [ep], "轨迹完整写入"
+    assert list(read_episodes(tmp_path)) == [ep], "episode fully written"
     assert all(t.observation_ref for t in ep.turns)
-    assert ep.turns[0].prompt_text.startswith("任务：发货")
+    assert ep.turns[0].prompt_text.startswith("Task: Ship")
     if len(ep.turns) > 1:
-        assert "上一回合：" in ep.turns[1].prompt_text
+        assert "Previous turn:" in ep.turns[1].prompt_text
 
 
 def test_invalid_output_recorded(tmp_path) -> None:
@@ -130,8 +130,8 @@ def test_invalid_output_recorded(tmp_path) -> None:
 
         def __init__(self) -> None:
             self.outputs = [
-                "先看看页面",
-                '{"action":"dispatch","executor":"jev","subgoal":"发货"}',
+                "Let me check the page first",
+                '{"action":"dispatch","executor":"jev","subgoal":"Ship"}',
                 '{"action":"finish"}',
             ]
 
@@ -141,7 +141,7 @@ def test_invalid_output_recorded(tmp_path) -> None:
     loop, _ = make_loop(tmp_path, FakeClient(), [done(usd=0.001)], [], policy=Flaky())
     ep = asyncio.run(loop.run(TASK, seed=1))
     assert ep.success
-    assert ep.turns[0].raw_action == "先看看页面" and ep.turns[0].action is None
+    assert ep.turns[0].raw_action == "Let me check the page first" and ep.turns[0].action is None
     assert ep.turns[1].action["executor"] == "jev"
     assert ep.turns[2].action == {"action": "finish", "answer": ""}
     assert episode_cost(ep).api_usd == pytest.approx(0.007)
@@ -189,10 +189,10 @@ class FakeVerifier:
 @pytest.mark.parametrize(
     "fast_results, vision_results, probs, want_calls, want_answer",
     [
-        ([done("答案")], [], [0.9], ["jev"], "答案"),
-        ([done()], [done("视觉答案")], [0.2, 0.8], ["jev", "vision"], "视觉答案"),
-        ([ExecResult(status="step_limit", message="没做完")], [], [0.8], ["jev"], "没做完"),
-        ([ExecResult(status="error", error_code="timeout")], [done()], [0.9, 0.9], ["jev", "vision"], "完成"),
+        ([done("Answer")], [], [0.9], ["jev"], "Answer"),
+        ([done()], [done("Vision answer")], [0.2, 0.8], ["jev", "vision"], "Vision answer"),
+        ([ExecResult(status="step_limit", message="Not done")], [], [0.8], ["jev"], "Not done"),
+        ([ExecResult(status="error", error_code="timeout")], [done()], [0.9, 0.9], ["jev", "vision"], "Done"),
         ([done()], [done()], [0.3, 0.4], ["jev", "vision"], None),
     ],
 )
@@ -203,7 +203,9 @@ def test_verifier_router(tmp_path, fast_results, vision_results, probs, want_cal
         tmp_path, client, fast_results, vision_results, policy=VerifierRouter(tau=0.5), verifier=verifier
     )
     ep = asyncio.run(loop.run(TASK, seed=1))
-    assert [t.exec_call.executor for t in ep.turns if t.exec_call] == want_calls, "默认先派快执行器，与页面特征无关"
+    assert [t.exec_call.executor for t in ep.turns if t.exec_call] == want_calls, (
+        "dispatches fast executor first by default regardless of page features"
+    )
     assert [t.verifier.p_done for t in ep.turns if t.verifier] == pytest.approx(probs)
     assert verifier.instructions == [TASK.instruction] * len(want_calls)
     final = ep.turns[-1].action
@@ -224,7 +226,7 @@ def test_verifier_router(tmp_path, fast_results, vision_results, probs, want_cal
     ],
 )
 def test_verifier_router_rule_mode(tmp_path, features, fast_results, vision_results, probs, want_calls, want_action):
-    """rule 模式与规则路由的派发、重试完全相同，只是完成与否看 p_done。"""
+    """rule mode matches RuleRouter dispatch and retries, only judging completion via p_done."""
     loop, _ = make_loop(
         tmp_path,
         FakeClient(features=features),
@@ -239,7 +241,7 @@ def test_verifier_router_rule_mode(tmp_path, features, fast_results, vision_resu
 
 
 def test_verifier_router_veto(tmp_path) -> None:
-    """只否决模式：超步数时即使 p_done 高也不 finish。"""
+    """veto mode: never finishes on step_limit even if p_done is high."""
     loop, _ = make_loop(
         tmp_path,
         FakeClient(),

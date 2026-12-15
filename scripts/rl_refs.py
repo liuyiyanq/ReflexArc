@@ -1,11 +1,13 @@
-"""RL-04：从已有轨迹拟合执行器延迟画像和每个任务的 T_ref / C_ref，写成 GRPO 训练读取的参考文件，
-并用这些参考值给各基线的轨迹算一遍奖励，检查分布是否合理。
+"""RL-04: fit executor latency profiles and per-task T_ref / C_ref from existing trajectories,
+write the reference file read by GRPO training, and score each baseline's trajectories with
+those references to verify the reward distribution.
 
   uv run python scripts/rl_refs.py --vision runs/bench-jev/vision \
       --runs runs/bench-jev/fast runs/bench-jev/rule runs/bench-jev/vision runs/ver01-jev/teacher runs/ver01-jev/rule \
       --out configs/reward_refs.json
 
-Planner 每回合延迟取 --planner-turn-s（默认 1 秒），自训 Planner 的实际延迟在 RL-01 实测后再更新。
+Per-turn Planner latency uses --planner-turn-s (default 1s) and will be updated once the
+self-trained Planner's latency is measured in RL-01.
 """
 
 import argparse
@@ -23,8 +25,13 @@ def quantile(xs: list[float], q: float) -> float:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--vision", required=True, help="全程视觉基线的轨迹目录，用来算 T_ref、C_ref")
-    ap.add_argument("--runs", nargs="+", required=True, help="拟合延迟画像、检查奖励分布用的轨迹目录")
+    ap.add_argument("--vision", required=True, help="vision-only baseline trajectory directory for T_ref and C_ref")
+    ap.add_argument(
+        "--runs",
+        nargs="+",
+        required=True,
+        help="trajectory directories for fitting latency profiles and checking rewards",
+    )
     ap.add_argument("--planner-turn-s", type=float, default=1.0)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -37,7 +44,7 @@ def main() -> None:
     meta = {"vision_baseline": args.vision, "runs": args.runs, "planner_turn_s_measured": False}
     save_refs(Path(args.out), latency, refs, meta)
 
-    print("## 执行器单步延迟（秒）\n\n| 执行器 | 步数 | P50 | P90 |\n|---|---|---|---|")
+    print("## Executor Per-Step Latency (s)\n\n| Executor | Steps | P50 | P90 |\n|---|---|---|---|")
     per: dict[str, list[float]] = {}
     for e in episodes:
         for t in e.turns:
@@ -47,10 +54,13 @@ def main() -> None:
     for k, v in sorted(per.items()):
         print(f"| {k} | {len(v)} | {statistics.median(v):.2f} | {quantile(v, 0.9):.2f} |")
 
-    print(f"\nT_ref、C_ref：{len(refs.t_ref)} 个任务，T_ref 中位数 {statistics.median(refs.t_ref.values()):.1f}s，")
-    print(f"C_ref 中位数 ${statistics.median(refs.c_ref.values()):.5f}\n")
-    print("## 各轨迹目录的奖励\n")
-    print("| 目录 | 轨迹 | 成功 | 成功轨迹奖励 P10 / P50 | 失败轨迹奖励 P50 / 最高 | T/T_ref P50 | C/C_ref P50 |")
+    print(f"\nT_ref, C_ref: {len(refs.t_ref)} tasks, median T_ref {statistics.median(refs.t_ref.values()):.1f}s,")
+    print(f"median C_ref ${statistics.median(refs.c_ref.values()):.5f}\n")
+    print("## Rewards by Trajectory Directory\n")
+    print(
+        "| Directory | Episodes | Succeeded | Success Reward P10 / P50 "
+        "| Failure Reward P50 / Max | T/T_ref P50 | C/C_ref P50 |"
+    )
     print("|---|---|---|---|---|---|---|")
     for r, eps in runs.items():
         scored = [(e, reward(e, cfg, latency, refs)) for e in eps]

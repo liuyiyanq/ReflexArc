@@ -1,11 +1,11 @@
-# PERF-03 环境并发扩容用的配置：envd_soak.py 只跑 shop 的标准答案，所以只开 shop 一个池。
-# max_size 48 留给并发上限探测；min_idle 由 scripts/gpu/perf03.sh 按阶段改写（0 = 不预热，测冷启动）。
+# Config for PERF-03 environment concurrency scaling: envd_soak.py only runs shop golden solutions, so only the shop pool is enabled.
+# max_size 48 is reserved for concurrency ceiling probing; min_idle is overwritten per stage by scripts/gpu/perf03.sh (0 = no warm-up, measuring cold starts).
 grpc_addr: 127.0.0.1:50051
 metrics_addr: 127.0.0.1:9464
 mysql_dsn: root:reflexarc@tcp(127.0.0.1:3306)/
 redis_addr: 127.0.0.1:6379
 chrome_path: ""
-# envd_soak.py 按这个目录统计浏览器进程和残留
+# envd_soak.py uses this directory to count browser processes and leftover artifacts
 work_dir: /tmp/reflexarc-envd-soak
 lease_ttl: 30s
 max_lease: 10m

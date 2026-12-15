@@ -1,19 +1,19 @@
 <!doctype html>
-<html lang="zh-CN">
-<head><meta charset="utf-8"><title>特征测试页</title></head>
+<html lang="en">
+<head><meta charset="utf-8"><title>Feature Test Page</title></head>
 <body>
-  <h1>审批面板</h1>
-  <a href="/other">订单列表</a>
-  <label for="q">关键字</label><input id="q" value="蓝色">
-  <label><input type="checkbox" checked> 只看待发货</label>
-  <button>查询</button>
+  <h1>Approval Panel</h1>
+  <a href="/other">Order List</a>
+  <label for="q">Keyword</label><input id="q" value="blue">
+  <label><input type="checkbox" checked> Unshipped only</label>
+  <button>Search</button>
   <canvas id="chart" width="300" height="150"></canvas>
   <iframe src="/inner" width="300" height="100"></iframe>
   <div id="open-host"></div>
   <div id="closed-host"></div>
   <script>
-    document.getElementById('open-host').attachShadow({mode: 'open'}).innerHTML = '<button>开放组件按钮</button>';
-    document.getElementById('closed-host').attachShadow({mode: 'closed'}).innerHTML = '<button>封闭组件按钮</button>';
+    document.getElementById('open-host').attachShadow({mode: 'open'}).innerHTML = '<button>Open Shadow Button</button>';
+    document.getElementById('closed-host').attachShadow({mode: 'closed'}).innerHTML = '<button>Closed Shadow Button</button>';
   </script>
 </body>
 </html>

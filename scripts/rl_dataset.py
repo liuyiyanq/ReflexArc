@@ -1,9 +1,11 @@
-"""GPU 窗口 2：生成 verl 读取的 GRPO 数据集。每行是一个 (任务, seed)，rollout.n 条轨迹共用同一个 seed，组内可比。
+"""GPU Window 2: build the GRPO dataset consumed by verl. Each row is a (task, seed) pair;
+the rollout.n trajectories share the same seed so outcomes are comparable within a group.
 
   uv run python scripts/rl_dataset.py --split train --seeds 20 --out runs/rl-data/train.parquet
   uv run python scripts/rl_dataset.py --split val --seeds 1 --out runs/rl-data/val.parquet
 
-prompt 只放任务指令：真正的输入（截图、无障碍树）要等 Reset 之后才有，由 PlannerAgentLoop 自己构造。
+The prompt contains only the task instruction: real inputs (screenshot, accessibility tree)
+only become available after Reset and are constructed by PlannerAgentLoop.
 """
 
 import argparse
@@ -42,7 +44,7 @@ def rows(split: str, seeds: int, shuffle_seed: int) -> list[dict]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", choices=SPLITS, default="train")
-    ap.add_argument("--seeds", type=int, default=20, help="每个任务用几个 seed")
+    ap.add_argument("--seeds", type=int, default=20, help="number of seeds per task")
     ap.add_argument("--shuffle-seed", type=int, default=0)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -50,7 +52,7 @@ def main() -> None:
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     pq.write_table(pa.Table.from_pylist(data), out)
-    print(f"{out}：{len(data)} 行，{len({r['extra_info']['task_id'] for r in data})} 个任务 × {args.seeds} 个 seed")
+    print(f"{out}: {len(data)} rows, {len({r['extra_info']['task_id'] for r in data})} tasks x {args.seeds} seeds")
 
 
 if __name__ == "__main__":

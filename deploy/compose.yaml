@@ -1,5 +1,5 @@
-# 本地开发依赖：MySQL、Redis、Prometheus、Grafana。用 make dev-up / make dev-down 管理。
-# 端口只绑定到 127.0.0.1；密码只用于本机开发。
+# Local development dependencies: MySQL, Redis, Prometheus, Grafana. Managed via make dev-up / make dev-down.
+# Ports bind only to 127.0.0.1; passwords are for local development only.
 name: reflexarc-dev
 
 services:
@@ -17,7 +17,7 @@ services:
 
   redis:
     image: redis:7.4
-    # 每个环境实例独占一个 db 编号
+    # Each environment instance gets an exclusive db index
     command: ["redis-server", "--databases", "64", "--save", "", "--appendonly", "no"]
     ports: ["127.0.0.1:6379:6379"]
     healthcheck:
@@ -31,7 +31,7 @@ services:
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports: ["127.0.0.1:9090:9090"]
-    # 抓取宿主机上的 envd
+    # Scrape envd running on the host
     extra_hosts: ["host.docker.internal:host-gateway"]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/healthy"]

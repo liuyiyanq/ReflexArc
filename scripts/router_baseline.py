@@ -1,9 +1,10 @@
-"""VER-05：训练路由小模型，输出交叉拟合的 AUC 和每个任务的分数，再作为路由策略实际跑一遍。
+"""VER-05: train a lightweight routing model, output cross-fitted AUC and per-task scores,
+then run it live as a routing policy.
 
 uv run python scripts/router_baseline.py fit runs/bench-jev/fast --out runs/router
 uv run python scripts/router_baseline.py run runs/router/scores.json --tau 0.5 --out runs/bench-router
 uv run python scripts/router_baseline.py run runs/router/scores.json --split test --repeats 5 --out runs/eval02-score
-# 评测用：只在 train、val 上训练，test、test_app 只打分
+# For evaluation: train on train/val only, score test/test_app only
 uv run python scripts/router_baseline.py fit runs/bench-jev/fast --splits train val \
     --predict-splits test test_app --out runs/router-heldout
 """
@@ -49,7 +50,8 @@ def fit(args) -> None:
     )
     pos = sum(s.label for s in samples)
     print(
-        f"样本 {len(samples)} 条（快执行器成功 {pos}），任务 {len(scores)} 个，按任务分组 5 折交叉拟合 AUC = {auc:.3f}"
+        f"{len(samples)} samples (fast executor succeeded {pos}), {len(scores)} tasks, "
+        f"5-fold group cross-fit AUC = {auc:.3f}"
     )
 
 
@@ -68,15 +70,15 @@ async def run(args) -> None:
     async with EnvClient("127.0.0.1:50051") as client:
         loop = AgentLoop(client, policy, executors, gw, TrajectoryWriter(out / "score"), cfg=LoopConfig(split="bench"))
         await run_batch(loop, jobs, args.concurrency)
-    scope = f"（{args.split}）" if args.split else ""
-    s = summarize(f"路由小模型（τ={args.tau:g}）", list(read_episodes(out / "score")), tasks)
+    scope = f" ({args.split})" if args.split else ""
+    s = summarize(f"Router model (tau={args.tau:g})", list(read_episodes(out / "score")), tasks)
     report = render_markdown(
-        "路由小模型基线",
+        "Router Model Baseline",
         [s],
-        {"交叉拟合 AUC": f"{data['auc']:.3f}", "任务集": f"{len(keys)} 个任务{scope} × {args.repeats} 次"},
+        {"Cross-fit AUC": f"{data['auc']:.3f}", "Task set": f"{len(keys)} tasks{scope} x {args.repeats} runs"},
     )
     (out / "report.md").write_text(report)
-    print(report.split("## 按任务标签")[0])
+    print("\n## ".join(report.split("\n## ")[:2]))
 
 
 def main() -> None:
@@ -85,18 +87,20 @@ def main() -> None:
     f = sub.add_parser("fit")
     f.add_argument("runs", nargs="+")
     f.add_argument("--out", required=True)
-    f.add_argument("--splits", nargs="+", choices=SPLITS, default=["train", "val", "test"], help="只用这些集合的任务")
+    f.add_argument(
+        "--splits", nargs="+", choices=SPLITS, default=["train", "val", "test"], help="use tasks from these splits only"
+    )
     f.add_argument(
         "--predict-splits",
         nargs="*",
         choices=SPLITS,
         default=[],
-        help="这些集合只打分不训练：用 --splits 上拟合的模型预测",
+        help="score these splits without training, using the model fitted on --splits",
     )
     r = sub.add_parser("run")
     r.add_argument("scores")
     r.add_argument("--tau", type=float, default=0.5)
-    r.add_argument("--split", choices=SPLITS, help="只跑划分清单里这个集合的任务")
+    r.add_argument("--split", choices=SPLITS, help="run only tasks in this split from the manifest")
     r.add_argument("--repeats", type=int, default=1)
     r.add_argument("--concurrency", type=int, default=8)
     r.add_argument("--out", required=True)

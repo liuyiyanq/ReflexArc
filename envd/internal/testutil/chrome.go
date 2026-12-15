@@ -1,4 +1,4 @@
-// Package testutil 放测试共用的辅助函数.
+// Package testutil provides shared helpers for tests.
 package testutil
 
 import (
@@ -7,13 +7,13 @@ import (
 	"github.com/liuyiyanq/ReflexArc/envd/internal/chromepath"
 )
 
-// ChromePath 返回可用的 Chromium；ENVD_CHROME 没设且本机找不到时跳过测试.
-// CI 上即使装了 Chrome 也只在显式设置 ENVD_CHROME 时才跑浏览器测试，避免沙箱权限问题让 CI 不稳定.
+// ChromePath returns a usable Chromium binary, skipping the test if ENVD_CHROME is unset and no local binary is found.
+// On CI, browser tests only run when ENVD_CHROME is explicitly set to avoid flakiness from sandbox permissions.
 func ChromePath(t testing.TB) string {
 	t.Helper()
 	p := chromepath.Find()
 	if p == "" || (isCI() && p != envChrome()) {
-		t.Skip("未找到 Chromium，设置 ENVD_CHROME 后再跑")
+		t.Skip("Chromium not found; set ENVD_CHROME to run")
 	}
 	return p
 }

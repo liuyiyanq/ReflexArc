@@ -1,4 +1,4 @@
-"""订单：列表、详情、发货、取消、备注、发起退款。"""
+"""Orders: list, detail, ship, cancel, notes, and refund requests."""
 
 from datetime import date, datetime, time, timedelta
 
@@ -96,20 +96,22 @@ def create_refund(
         errors: dict[str, str] = {}
         item = next((i for i in items if i["sku"] == item_sku), None)
         if order["status"] == "cancelled":
-            errors["order"] = "已取消的订单不能退款"
+            errors["order"] = "Cancelled orders cannot be refunded"
         if item is None:
-            errors["item_sku"] = "请选择退款商品"
+            errors["item_sku"] = "Please select a product to refund"
         try:
             n = int(qty)
             if n < 1 or (item is not None and n > item["refundable"]):
                 raise ValueError
         except ValueError:
-            errors["qty"] = f"退款数量须在 1 到 {item['refundable'] if item else '可退数量'} 之间"
+            errors["qty"] = (
+                f"Refund quantity must be between 1 and {item['refundable'] if item else 'refundable quantity'}"
+            )
             n = 0
         if reason not in REFUND_REASONS:
-            errors["reason"] = "请选择退款原因"
+            errors["reason"] = "Please select a refund reason"
         if not confirm:
-            errors["confirm"] = "请勾选确认"
+            errors["confirm"] = "Please check the confirmation box"
         if errors:
             return render(
                 request,
@@ -143,7 +145,7 @@ def change_status(request: Request, order_no: str, target: str, msg: str):
     with engine(request).begin() as conn:
         order = get_order(conn, order_no)
         if order["status"] != "paid":
-            raise HTTPException(409, f"订单状态为“{ORDER_STATUS[order['status']]}”，不能执行该操作")
+            raise HTTPException(409, f'Order status is "{ORDER_STATUS[order["status"]]}"; this action is not allowed')
         values = {"status": target}
         if target == "shipped":
             values["shipped_at"] = now(request)
@@ -155,12 +157,12 @@ def change_status(request: Request, order_no: str, target: str, msg: str):
 def get_order(conn: Connection, order_no: str):
     order = conn.execute(select(orders).where(orders.c.order_no == order_no)).mappings().first()
     if order is None:
-        raise HTTPException(404, "订单不存在")
+        raise HTTPException(404, "Order not found")
     return order
 
 
 def refundable_items(conn: Connection, order_no: str) -> list[dict]:
-    """每个商品条目的可退数量 = 购买数量 - 未被拒绝的退款数量。"""
+    """Refundable quantity per order item = purchased quantity - non-rejected refunded quantity."""
     refunded = dict(
         conn.execute(
             select(refunds.c.item_sku, func.sum(refunds.c.qty))

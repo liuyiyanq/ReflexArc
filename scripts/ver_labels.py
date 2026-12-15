@@ -1,10 +1,11 @@
-"""VER-02：从冷启动轨迹构建 Verifier 训练样本，teacher 离线标注对不上里程碑的样本，抽出人工抽检样本，
-生成带版本号的 Verifier 数据集。
+"""VER-02: build Verifier training samples from cold-start trajectories, have the teacher offline-label samples
+that do not align with milestones, draw a human spot-check subset, and write a versioned Verifier dataset.
 
   uv run python scripts/ver_labels.py runs/ver01/teacher runs/ver01/rule --out runs/ver02
   uv run python scripts/ver_labels.py runs/ver01/teacher runs/ver01/rule --splits val test --out runs/ver02-heldout
 
-只用划分清单（apps/splits.yaml）里指定集合的任务，默认 train；val / test 的样本另做一份留出集。
+Uses only tasks in the specified splits from apps/splits.yaml (default: train); val/test samples are built
+as a separate held-out set.
 """
 
 import argparse
@@ -29,8 +30,8 @@ async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("runs", nargs="+")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--no-teacher", action="store_true", help="不调用 teacher，只统计")
-    ap.add_argument("--splits", nargs="+", choices=SPLITS, default=["train"], help="只用这些集合的任务")
+    ap.add_argument("--no-teacher", action="store_true", help="skip teacher labeling and print stats only")
+    ap.add_argument("--splits", nargs="+", choices=SPLITS, default=["train"], help="use tasks from these splits only")
     args = ap.parse_args()
     load_dotenv(ROOT / ".env")
 
@@ -44,7 +45,7 @@ async def main() -> None:
         if pending and not args.no_teacher:
             gw = Gateway(GatewayConfig.load(ROOT / "configs" / "models.yaml"))
             n = await teacher_label(samples, gw, Path(run))
-            print(f"{run}：teacher 标注 {n}/{pending} 条，花费 ${gw.budget.spent:.4f}")
+            print(f"{run}: teacher labeled {n}/{pending} items, cost ${gw.budget.spent:.4f}")
         all_samples += samples
 
     labeled = [s for s in all_samples if s.label is not None]
@@ -67,7 +68,10 @@ async def main() -> None:
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
     print(json.dumps(manifest, ensure_ascii=False, indent=2))
     shots = " ".join(args.runs)
-    print(f"人工抽检样本 {len(spot)} 条：uv run python scripts/spot_check.py {out}/spot_check.jsonl --shots {shots}")
+    print(
+        f"Spot-check sample ({len(spot)} items): "
+        f"uv run python scripts/spot_check.py {out}/spot_check.jsonl --shots {shots}"
+    )
 
 
 if __name__ == "__main__":

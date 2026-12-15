@@ -11,7 +11,7 @@ import (
 
 func validTask() Task {
 	return Task{
-		ID: "shop.refund.partial_017", App: "shop-admin", Fixture: "tpl_shop_v1", Instruction: "退款", MaxTurns: 12,
+		ID: "shop.refund.partial_017", App: "shop-admin", Fixture: "tpl_shop_v1", Instruction: "Process refund", MaxTurns: 12,
 		Checks: []Check{{Type: TypeSQL, Query: "SELECT COUNT(*) FROM refunds", Expect: 1}},
 	}
 }
@@ -22,21 +22,21 @@ func TestTask_Validate(t *testing.T) {
 		mutate  func(t *Task)
 		wantErr bool
 	}{
-		{name: "合法", mutate: func(*Task) {}},
-		{name: "id 格式不对", mutate: func(t *Task) { t.ID = "Refund 17" }, wantErr: true},
-		{name: "缺 instruction", mutate: func(t *Task) { t.Instruction = " " }, wantErr: true},
-		{name: "没有 checks", mutate: func(t *Task) { t.Checks = nil }, wantErr: true},
-		{name: "sql 不是 SELECT", mutate: func(t *Task) { t.Checks[0].Query = "DELETE FROM refunds" }, wantErr: true},
-		{name: "sql 多条语句", mutate: func(t *Task) { t.Checks[0].Query = "SELECT 1; DROP TABLE refunds" }, wantErr: true},
-		{name: "未知判定类型", mutate: func(t *Task) { t.Checks[0].Type = "magic" }, wantErr: true},
-		{name: "里程碑用 answer", mutate: func(t *Task) {
+		{name: "valid", mutate: func(*Task) {}},
+		{name: "invalid id format", mutate: func(t *Task) { t.ID = "Refund 17" }, wantErr: true},
+		{name: "missing instruction", mutate: func(t *Task) { t.Instruction = " " }, wantErr: true},
+		{name: "no checks", mutate: func(t *Task) { t.Checks = nil }, wantErr: true},
+		{name: "sql not SELECT", mutate: func(t *Task) { t.Checks[0].Query = "DELETE FROM refunds" }, wantErr: true},
+		{name: "sql multiple statements", mutate: func(t *Task) { t.Checks[0].Query = "SELECT 1; DROP TABLE refunds" }, wantErr: true},
+		{name: "unknown check type", mutate: func(t *Task) { t.Checks[0].Type = "magic" }, wantErr: true},
+		{name: "milestone uses answer", mutate: func(t *Task) {
 			t.Milestones = []Milestone{{ID: "m", Check: Check{Type: TypeAnswer, Expect: "x"}}}
 		}, wantErr: true},
-		{name: "里程碑 id 重复", mutate: func(t *Task) {
+		{name: "duplicate milestone id", mutate: func(t *Task) {
 			c := Check{Type: TypeURLMatch, Pattern: "/orders"}
 			t.Milestones = []Milestone{{ID: "m", Check: c}, {ID: "m", Check: c}}
 		}, wantErr: true},
-		{name: "url 正则不合法", mutate: func(t *Task) { t.Checks[0] = Check{Type: TypeURLMatch, Pattern: "("} }, wantErr: true},
+		{name: "invalid url regex", mutate: func(t *Task) { t.Checks[0] = Check{Type: TypeURLMatch, Pattern: "("} }, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -52,7 +52,7 @@ func TestLoadDir(t *testing.T) {
 - id: shop.ship.basic_001
   app: shop-admin
   fixture: tpl_shop_v1
-  instruction: 给订单发货
+  instruction: Ship the order
   max_turns: 8
   milestones:
     - id: open_order
@@ -66,9 +66,9 @@ func TestLoadDir(t *testing.T) {
 		wantIDs []string
 		wantErr bool
 	}{
-		{name: "正常读取", files: map[string]string{"a.yaml": ok}, wantIDs: []string{"shop.ship.basic_001"}},
-		{name: "id 重复", files: map[string]string{"a.yaml": ok, "b.yaml": ok}, wantErr: true},
-		{name: "未知字段", files: map[string]string{"a.yaml": ok + "  extra: 1\n"}, wantErr: true},
+		{name: "valid load", files: map[string]string{"a.yaml": ok}, wantIDs: []string{"shop.ship.basic_001"}},
+		{name: "duplicate id", files: map[string]string{"a.yaml": ok, "b.yaml": ok}, wantErr: true},
+		{name: "unknown field", files: map[string]string{"a.yaml": ok + "  extra: 1\n"}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

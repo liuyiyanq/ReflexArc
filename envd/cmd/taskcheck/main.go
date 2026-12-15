@@ -1,4 +1,4 @@
-// Package main 是任务定义的校验命令：检查 YAML 格式和字段，可选地在模板库上试跑每条 SQL.
+// Package main validates task definitions: checks YAML syntax and fields, and optionally dry-runs every SQL check against the template schema.
 //
 //	cd envd && go run ./cmd/taskcheck ../apps/shop-admin/tasks
 //	cd envd && go run ./cmd/taskcheck -mysql "root:pw@tcp(127.0.0.1:3306)/" ../apps/shop-admin/tasks
@@ -18,10 +18,10 @@ import (
 )
 
 func main() {
-	dsn := flag.String("mysql", "", "MySQL 连接串；设置后在各任务的模板 schema 上只读试跑 sql 判定")
+	dsn := flag.String("mysql", "", "MySQL DSN; when set, dry-run each SQL check read-only against its task's template schema")
 	flag.Parse()
 	if flag.NArg() == 0 {
-		fmt.Fprintln(os.Stderr, "用法：taskcheck [-mysql DSN] <任务目录>...")
+		fmt.Fprintln(os.Stderr, "usage: taskcheck [-mysql DSN] <tasks-dir>...")
 		os.Exit(2)
 	}
 	failed := false
@@ -32,7 +32,7 @@ func main() {
 			failed = true
 			continue
 		}
-		fmt.Printf("%s: %d 个任务格式正确\n", dir, len(tasks))
+		fmt.Printf("%s: %d tasks valid\n", dir, len(tasks))
 		if *dsn != "" && !dryRun(*dsn, tasks) {
 			failed = true
 		}
@@ -42,7 +42,7 @@ func main() {
 	}
 }
 
-// dryRun 在模板 schema 上执行每条 sql 判定，只检查能否执行，不比较期望值.
+// dryRun executes each SQL check against the template schema, verifying only that it runs without comparing expected values.
 func dryRun(dsn string, tasks map[string]*verify.Task) bool {
 	db, err := sql.Open("mysql", dsn)
 	if err != nil {
@@ -76,7 +76,7 @@ func dryRun(dsn string, tasks map[string]*verify.Task) bool {
 		}
 	}
 	if ok {
-		fmt.Printf("  %d 条 sql 判定都能在模板上执行\n", n)
+		fmt.Printf("  all %d sql checks executed on template\n", n)
 	}
 	return ok
 }

@@ -1,4 +1,4 @@
-"""用 apps/task.schema.json 校验所有任务 YAML，保证 schema 与真实任务一致。"""
+"""Validate all task YAML files against apps/task.schema.json to keep the schema aligned with real tasks."""
 
 import json
 from pathlib import Path

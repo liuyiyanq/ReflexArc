@@ -15,18 +15,18 @@ import (
 	"github.com/pkg/errors"
 )
 
-// Observer 采集观测：截图按宽度缩放，无障碍树精简成有 token 上限的大纲.
+// Observer captures page observations: screenshots scaled by width and accessibility trees compacted to a token budget.
 type Observer struct {
 	ScreenshotWidth int
 	AXTokenBudget   int
 }
 
-// Default 返回与观测规格一致的 Observer：截图宽 768，无障碍树大纲约 1k token.
+// Default returns an Observer matching the observation spec: 768px-wide screenshots and ~1k-token AX tree outlines.
 func Default() Observer {
 	return Observer{ScreenshotWidth: 768, AXTokenBudget: 1000}
 }
 
-// Features 是一组便宜的页面特征，路由判断用.
+// Features is a set of lightweight page features used for routing decisions.
 type Features struct {
 	HasIframe        bool
 	HasCanvas        bool
@@ -34,14 +34,14 @@ type Features struct {
 	InteractiveCount int
 }
 
-// Result 是一次观测的结果.
+// Result holds the output of a single observation.
 type Result struct {
 	URL              string
 	Title            string
 	Screenshot       []byte
 	ScreenshotWidth  int
 	ScreenshotHeight int
-	// ScreenshotScale 是截图坐标到页面 CSS 像素的换算比例
+	// ScreenshotScale converts screenshot coordinates to page CSS pixels.
 	ScreenshotScale float64
 	AXTree          string
 	Features        Features
@@ -71,7 +71,7 @@ type pageInfo struct {
 	Interactive int     `json:"interactive"`
 }
 
-// Observe 对 tabCtx 指向的页面做一次观测.
+// Observe captures an observation from the page referenced by tabCtx.
 func (o Observer) Observe(ctx context.Context, tabCtx context.Context) (*Result, error) {
 	if o.ScreenshotWidth <= 0 {
 		return nil, errors.New("screenshot width must be positive")
@@ -120,7 +120,7 @@ func (o Observer) Observe(ctx context.Context, tabCtx context.Context) (*Result,
 	}, nil
 }
 
-// countShadowRoots 用 pierce 模式取整棵 DOM，封闭的 shadow root 也能数到.
+// countShadowRoots fetches the full DOM with pierce enabled so closed shadow roots are counted as well.
 func countShadowRoots(ctx context.Context, t *chromedp.Target) (int, error) {
 	depth, pierce := int64(-1), true
 	r, err := cdp.Call(ctx, t, dom.GetDocument, dom.GetDocumentParams{Depth: &depth, Pierce: &pierce})
@@ -147,13 +147,13 @@ func countShadowRoots(ctx context.Context, t *chromedp.Target) (int, error) {
 	return walk(r.Root), nil
 }
 
-// AXTree 是主框架的无障碍树，以及按 iframe 元素（backend node id）挂接的子框架无障碍树.
+// AXTree holds the main frame's accessibility tree plus child frame trees keyed by iframe backend node ID.
 type AXTree struct {
 	Nodes  []*accessibility.Node
 	Frames map[cdp.BackendNodeID][]*accessibility.Node
 }
 
-// fetchAXTree 取主框架和同进程子框架的无障碍树；跨进程 iframe 取不到时保持不透明，这正是需要视觉执行器的场景.
+// fetchAXTree fetches the accessibility trees of the main frame and same-process child frames; out-of-process iframes remain opaque, which is where a visual executor is needed.
 func fetchAXTree(ctx context.Context, t *chromedp.Target) (AXTree, error) {
 	main, err := cdp.Call(ctx, t, accessibility.GetFullAXTree, accessibility.GetFullAXTreeParams{})
 	if err != nil {
@@ -181,13 +181,13 @@ func fetchAXTree(ctx context.Context, t *chromedp.Target) (AXTree, error) {
 	return tree, nil
 }
 
-// 这些角色本身不携带信息，只展开子节点
+// These roles carry no semantic information themselves and simply pass through to their children.
 var transparentRoles = map[string]bool{
 	"generic": true, "none": true, "presentation": true, "InlineTextBox": true,
 	"LineBreak": true, "paragraph": true, "section": true, "LabelText": true,
 }
 
-// Outline 把无障碍树精简成缩进大纲，超过 tokenBudget 时截断.
+// Outline formats an accessibility tree as a compact indented outline, truncating when tokenBudget is exceeded.
 func Outline(tree AXTree, tokenBudget int) string {
 	var b strings.Builder
 	used := 0
@@ -203,7 +203,7 @@ func Outline(tree AXTree, tokenBudget int) string {
 				root = n
 			}
 		}
-		// parentText 是最近一个已输出祖先的名称和值，内容被它覆盖的纯文本不再重复输出
+		// parentText is the name and value of the nearest emitted ancestor so redundant static text is skipped.
 		var walk func(n *accessibility.Node, depth int, parentText string)
 		walk = func(n *accessibility.Node, depth int, parentText string) {
 			if truncated {
@@ -228,7 +228,7 @@ func Outline(tree AXTree, tokenBudget int) string {
 				line += states(n)
 				cost := estimateTokens(line) + 1
 				if used+cost > tokenBudget {
-					b.WriteString("…（已截断）\n")
+					b.WriteString("... (truncated)\n")
 					truncated = true
 					return
 				}
@@ -286,7 +286,7 @@ func valueString(v *accessibility.Value) string {
 	return string(v.Value)
 }
 
-// estimateTokens 粗估 token 数：ASCII 约 4 个字符一个 token，其他字符（中文）按一个字一个 token.
+// estimateTokens roughly estimates token count: ~4 ASCII characters per token, and 1 token per non-ASCII rune.
 func estimateTokens(s string) int {
 	ascii, other := 0, 0
 	for _, r := range s {
@@ -299,7 +299,7 @@ func estimateTokens(s string) int {
 	return ascii/4 + other
 }
 
-// mergeCancel 让 tabCtx 上的操作也受 ctx 的取消和超时约束.
+// mergeCancel propagates cancellation and deadlines from ctx onto tabCtx operations.
 func mergeCancel(tabCtx, ctx context.Context) (context.Context, context.CancelFunc) {
 	merged, cancel := context.WithCancel(tabCtx)
 	stop := context.AfterFunc(ctx, cancel)

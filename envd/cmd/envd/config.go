@@ -10,7 +10,7 @@ import (
 	"github.com/liuyiyanq/ReflexArc/envd/internal/instance"
 )
 
-// Config 是 envd 的配置文件；相对路径以 envd 启动时的工作目录为准（通常是仓库根目录）.
+// Config holds the envd configuration; relative paths are resolved against envd's working directory (typically the repo root).
 type Config struct {
 	GRPCAddr    string        `yaml:"grpc_addr"`
 	MetricsAddr string        `yaml:"metrics_addr"`
@@ -21,27 +21,27 @@ type Config struct {
 	LeaseTTL    time.Duration `yaml:"lease_ttl"`
 	MaxLease    time.Duration `yaml:"max_lease"`
 	StepTimeout time.Duration `yaml:"step_timeout"`
-	// PoolCapacity 为零时各池独立，否则按全局槽位分配 Redis db。
+	// When PoolCapacity is zero, pools operate independently; otherwise Redis DBs are assigned from global slots.
 	PoolCapacity int `yaml:"pool_capacity"`
-	// MaxRedisDB 是实例可用的 Redis db 编号上限，要小于 Redis 的 databases；不填时用 instance.MaxRedisDB
+	// MaxRedisDB is the upper bound on Redis DB indices available to instances (must be less than Redis's databases setting); defaults to instance.MaxRedisDB.
 	MaxRedisDB int          `yaml:"max_redis_db"`
 	Pools      []PoolConfig `yaml:"pools"`
 }
 
-// PoolConfig 是一个 fixture 对应的池.
+// PoolConfig defines a pool backed by a single fixture.
 type PoolConfig struct {
 	Name     string `yaml:"name"`
 	Fixture  string `yaml:"fixture"`
 	TasksDir string `yaml:"tasks_dir"`
-	// Now 是 fixture 的冻结时间，格式 2006-01-02T15:04:05
+	// Now is the frozen timestamp for the fixture, formatted as 2006-01-02T15:04:05.
 	Now         string `yaml:"now"`
 	Image       string `yaml:"image"`
 	Network     string `yaml:"network"`
 	DatabaseURL string `yaml:"database_url"`
 	RedisURL    string `yaml:"redis_url"`
 	AppPort     string `yaml:"app_port"`
-	// AppCmd 非空时这个池不用 Docker，直接在本机起 App 进程（{port} 由 envd 填空闲端口），AppDir 是工作目录；
-	// 这时 database_url / redis_url 里的主机要写本机可达的地址，image、network 不再使用
+	// When AppCmd is non-empty, this pool launches the app process directly on the host instead of using Docker ({port} is substituted with a free port by envd), with AppDir as the working directory;
+	// in this mode, database_url / redis_url must use host-reachable addresses, and image/network are unused.
 	AppCmd      []string `yaml:"app_cmd"`
 	AppDir      string   `yaml:"app_dir"`
 	Reserved    int      `yaml:"reserved"`
@@ -107,7 +107,7 @@ func (c *Config) validatePools() error {
 	return nil
 }
 
-// checkRedisDBs 校验各池占用的 Redis db 区间（base+1..base+max_size）不越界、互不重叠.
+// checkRedisDBs verifies that each pool's Redis DB range (base+1..base+max_size) stays within bounds and does not overlap.
 func checkRedisDBs(pools []PoolConfig, maxDB int) error {
 	owner := map[int]string{}
 	for _, pc := range pools {

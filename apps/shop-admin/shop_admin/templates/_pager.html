@@ -1,5 +1,5 @@
 <div class="pager">
-  <span>共 {{ result.total }} 条，第 {{ result.page }} / {{ result.pages }} 页</span>
-  {% if result.page > 1 %}<a href="{{ result.link(request, result.page - 1) }}">上一页</a>{% endif %}
-  {% if result.page < result.pages %}<a href="{{ result.link(request, result.page + 1) }}">下一页</a>{% endif %}
+  <span>Total {{ result.total }} items, Page {{ result.page }} / {{ result.pages }}</span>
+  {% if result.page > 1 %}<a href="{{ result.link(request, result.page - 1) }}">Previous</a>{% endif %}
+  {% if result.page < result.pages %}<a href="{{ result.link(request, result.page + 1) }}">Next</a>{% endif %}
 </div>

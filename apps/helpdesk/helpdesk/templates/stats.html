@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}工单统计{% endblock %}
+{% block title %}Ticket Statistics{% endblock %}
 {% block content %}
 <section class="panel narrow">
-  <h2>近 7 天新建工单</h2>
-  <p class="hint">点击柱子查看当天各分类的工单数。</p>
+  <h2>New Tickets (Last 7 Days)</h2>
+  <p class="hint">Click a bar to view the breakdown by category for that day.</p>
   <canvas id="stats-chart" width="600" height="320" data-series='{{ series | tojson }}'></canvas>
 </section>
 {% endblock %}

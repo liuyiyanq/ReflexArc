@@ -1,10 +1,12 @@
-"""RL-03 中不依赖 verl 的部分：Planner 上下文转成 verl 的消息格式、边生成边记录 token 的 Policy、轨迹拆成训练样本。
+"""verl-independent parts of RL-03: converting Planner context into verl messages, recording tokens during
+generation in VerlPolicy, and slicing episodes into training samples.
 
-verl 适配层（reflexarc/rl/verl_agent_loop.py）只负责把 verl 的 token 拼接和生成接口包成 TokenBackend。
-这里可以在没有 verl 的环境里单测。
+The verl adapter (reflexarc/rl/verl_agent_loop.py) only wraps verl's token merging and generation APIs into
+TokenBackend, allowing everything here to be unit-tested without verl installed.
 
-token 记录方式与 verl 的 ToolAgentLoop 相同：prompt_ids 是整条序列，response_mask 覆盖首轮 prompt 之后的部分，
-Planner 生成的 token 为 1，观测、执行器结果、Verifier 输出为 0（架构文档 8.2）。
+Token recording matches verl's ToolAgentLoop: prompt_ids holds the full sequence, response_mask covers
+everything after the initial prompt, with 1 for Planner-generated tokens and 0 for observations, executor
+results, and Verifier outputs (architecture doc section 8.2).
 """
 
 import base64
@@ -19,8 +21,9 @@ from reflexarc.env.v1 import env_pb2 as pb
 from reflexarc.planner.prompt import PlannerContext, TurnFeedback
 from reflexarc.rollout.policy import Decision
 
-# 生成的 token 超出 response_length 时由 Policy 代为结束；这条输出不是模型生成的，不进入 token 序列
-TRUNCATED_ACTION = json.dumps({"action": "abort", "reason": "超出 response_length"}, ensure_ascii=False)
+# Synthetic abort emitted by Policy when generated tokens exceed response_length;
+# not model-generated and excluded from the token sequence.
+TRUNCATED_ACTION = json.dumps({"action": "abort", "reason": "exceeded response_length"}, ensure_ascii=False)
 
 
 class TokenBackend(Protocol):
@@ -40,8 +43,9 @@ class TokenBackend(Protocol):
 
 
 def to_verl_messages(messages: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[Image.Image]]:
-    """Planner 上下文里的图片是 data URL；verl 要求消息里放 {"type": "image"} 占位，图片按出现顺序单独传。
-    占位块里同时带上图片对象：后续回合的增量拼接只从消息里取图，取不到就不会把占位展开成逐 patch 的 token。
+    """Planner context embeds images as data URLs; verl expects {"type": "image"} placeholders with images passed
+    separately in order. Also attach the image object inside the placeholder so incremental context merges on
+    later turns can retrieve it and expand the placeholder into per-patch tokens.
     """
     out, images = [], []
     for m in messages:
@@ -64,7 +68,7 @@ def to_verl_messages(messages: list[dict[str, Any]]) -> tuple[list[dict[str, Any
 
 @dataclass
 class VerlPolicy:
-    """每条轨迹一个实例：每回合把新增的观测并进 token 序列，再让 Planner 生成。"""
+    """One instance per episode: merges new observations into the token sequence each turn, then generates."""
 
     backend: TokenBackend
     response_length: int
@@ -82,7 +86,8 @@ class VerlPolicy:
         else:
             ids, mask = await self.backend.merge_context(self._seen, messages, self.ids, self.mask)
             if len(mask) >= self.response_length:
-                # 不并入这次的观测：按长度截断时会切掉其中的截图 token，图片却还留在 images 里，训练时两边对不上
+                # Do not merge this observation: truncating by length would cut off its image tokens while
+                # leaving the image in self.images, causing a mismatch during training.
                 self.truncated = True
                 return Decision(TRUNCATED_ACTION)
             self.ids, self.mask = ids, mask
@@ -90,7 +95,7 @@ class VerlPolicy:
         new_ids = await self.backend.generate(self.ids, self.images)
         self.ids, self.mask = await self.backend.merge_assistant(self.ids, new_ids, self.mask)
         text = self.backend.decode(new_ids)
-        # Agent Loop 会把同样的文本追加进上下文，下一回合据此判断哪些消息是新增的
+        # Agent Loop appends the same text to the context; used next turn to detect newly added messages
         self._seen = [*messages, {"role": "assistant", "content": text}]
         return Decision(text, prompt_tokens=len(self.ids) - len(new_ids), completion_tokens=len(new_ids))
 
@@ -105,9 +110,10 @@ class Sample:
 
 
 def to_sample(policy: VerlPolicy, reward: float | None, response_length: int, fallback_ids: list[int]) -> Sample:
-    """拆成首轮 prompt 和其后的 response。环境异常（reward 为 None）的轨迹 mask 全置 0、奖励记 0，
-    由优势估计器 grpo_drop_env 识别后剔除（reflexarc/rl/advantage.py）。
-    一个 token 都没生成就失败的（比如 Reset 失败），用 fallback_ids 充当 prompt，response 只放一个占位 token。
+    """Split into initial prompt and subsequent response. On environment failure (reward is None), zero out the
+    mask and set reward to 0 so `grpo_drop_env` drops the episode (reflexarc/rl/advantage.py).
+    If failure occurred before generating any token (e.g., Reset failure), use fallback_ids as prompt and a single
+    placeholder token as response.
     """
     env_failure = reward is None
     if not policy.mask:

@@ -1,9 +1,9 @@
-"""Planner 策略：每回合根据上下文输出一个动作 JSON（原始文本）。
+"""Planner policies: output one action JSON (raw text) per turn given the context.
 
-- RuleRouter：规则路由基线；mode="fast" / "vision" 分别是全程快执行器、全程视觉两个基线
-- ScoredRouter：路由小模型基线；VerifierRouter：Verifier 固定阈值路由基线
-- TeacherPolicy：用 OpenRouter 上的强模型充当 Planner（teacher 模式）
-训练好的 Planner（vLLM）在 M4 接入，同样实现 Policy 协议。
+- RuleRouter: rule-based routing baseline; mode="fast" / "vision" are the all-fast and all-vision baselines
+- ScoredRouter: lightweight router model baseline; VerifierRouter: fixed-threshold Verifier routing baseline
+- TeacherPolicy: uses a strong model on OpenRouter as the Planner (teacher mode)
+The trained Planner (vLLM) plugs in at M4 and implements the same Policy protocol.
 """
 
 import json
@@ -17,7 +17,7 @@ from reflexarc.planner.prompt import PlannerContext, TurnFeedback
 
 @dataclass
 class Decision:
-    """一回合的决策：原始输出文本，以及这次决策的 token 和花费（规则策略为 0）。"""
+    """A single turn's decision: raw output text plus token usage and cost (0 for rule-based policies)."""
 
     text: str
     prompt_tokens: int = 0
@@ -38,8 +38,8 @@ def needs_vision(obs: pb.Observation) -> bool:
 
 @dataclass
 class RuleRouter:
-    """规则路由：整个任务作为一个子目标派出去；页面有 iframe / Canvas / Shadow DOM 时派给视觉执行器；
-    执行器自报完成就 finish，失败一次后换另一个执行器重试，再失败就 abort。"""
+    """Rule-based router: dispatches the whole task as one subgoal; routes to vision on iframe / Canvas / Shadow DOM;
+    finishes if the executor reports done, retries once with the other executor on failure, then aborts."""
 
     mode: Literal["rule", "fast", "vision"] = "rule"
     fast: str = "jev"
@@ -61,7 +61,10 @@ class RuleRouter:
             tried = [m for m in ctx.messages() if m["role"] == "assistant"]
             if r.error_code or len(tried) >= 2:
                 return dump(
-                    {"action": "abort", "reason": f"执行器 {last.executor} 未完成：{r.status} {r.error_code or ''}"}
+                    {
+                        "action": "abort",
+                        "reason": f"executor {last.executor} did not complete: {r.status} {r.error_code or ''}",
+                    }
                 )
             retry = self.vision if last.executor == self.fast and self.mode == "rule" else last.executor
             return dump(
@@ -80,9 +83,10 @@ class RuleRouter:
 
 @dataclass
 class ScoredRouter(RuleRouter):
-    """路由小模型基线：第一次派发按“快执行器成功概率”是否达到阈值决定派给谁，之后的回退与规则路由相同。
+    """Lightweight router baseline: dispatches turn 1 based on whether fast-executor success prob meets tau;
+    fallback matches RuleRouter.
 
-    scores 以任务指令为键（Planner 上下文里只有指令，没有任务 id）。
+    scores is keyed by task instruction (PlannerContext only carries the instruction, not task_id).
     """
 
     scores: dict[str, float] = field(default_factory=dict)
@@ -104,11 +108,14 @@ class ScoredRouter(RuleRouter):
 
 @dataclass
 class VerifierRouter(RuleRouter):
-    """固定阈值路由基线（架构文档 8.4），用 Verifier 的 p_done 代替执行器自报。没有 Verifier 输出时退回到相信自报。
+    """Fixed-threshold routing baseline (Architecture Doc 8.4): replaces executor self-reports with Verifier p_done.
+    Falls back to self-reports if no Verifier output is present.
 
-    - mode="fast"（架构文档的定义）：先派快执行器；p_done ≥ τ 就 finish，否则或执行器报错时切视觉，视觉也不行就 abort。
-    - mode="rule"：派发和重试都与规则路由相同，只把“自报完成”换成“p_done ≥ τ”，用来单独衡量 Verifier 的作用。
-    - veto=True：Verifier 只能否决执行器的“自报完成”，不能把超步数之类的结果升级成完成。
+    - mode="fast" (per Architecture Doc): try the fast executor first; finish if p_done >= tau, otherwise (or on error)
+      switch to vision, and abort if vision also fails.
+    - mode="rule": same dispatch and retry logic as RuleRouter, replacing "claimed_done" with "p_done >= tau"
+      to isolate the Verifier's effect.
+    - veto=True: Verifier can only veto "claimed_done", never promote step_limit or similar outcomes to done.
     """
 
     mode: Literal["rule", "fast", "vision"] = "fast"
@@ -133,7 +140,10 @@ class VerifierRouter(RuleRouter):
             return dump({"action": "finish", "answer": r.message})
         if last.executor == self.vision:
             return dump(
-                {"action": "abort", "reason": f"视觉执行器未完成：{r.status} {r.error_code or ''}，p_done={p:.2f}"}
+                {
+                    "action": "abort",
+                    "reason": f"vision executor did not complete: {r.status} {r.error_code or ''}, p_done={p:.2f}",
+                }
             )
         return dump(
             {"action": "dispatch", "executor": self.vision, "subgoal": ctx.instruction, "max_steps": self.max_steps}
@@ -142,8 +152,9 @@ class VerifierRouter(RuleRouter):
 
 @dataclass
 class TeacherPolicy:
-    """hints 以任务指令为键：采集 SFT 数据时给 teacher 的参考计划，只在调用模型时临时拼进 system prompt，
-    不进 PlannerContext，所以轨迹里记录的提示文本和学生训练时看到的完全一样。"""
+    """hints is keyed by task instruction: reference plans for SFT data collection are appended temporarily
+    to the system prompt only at model-call time, never stored in PlannerContext,
+    so recorded prompt text matches exactly what the student sees during training."""
 
     gateway: Gateway
     role: str = "teacher"

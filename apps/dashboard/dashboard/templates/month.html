@@ -1,27 +1,27 @@
 {% extends "base.html" %}
-{% block title %}{{ month }} 每日收入{% endblock %}
+{% block title %}{{ month }} Daily Revenue{% endblock %}
 {% block content %}
-<p class="hint">点击折线上的某一天可以为这一天添加标注。<a href="/">返回总览</a></p>
-<canvas id="chart" width="1000" height="440" aria-label="每日收入折线图"></canvas>
-<h2>本月标注</h2>
+<p class="hint">Click a day on the line chart to add an annotation. <a href="/">Back to Overview</a></p>
+<canvas id="chart" width="1000" height="440" aria-label="Daily Revenue Line Chart"></canvas>
+<h2>Monthly Annotations</h2>
 <ul class="notes">
   {% for n in notes %}
-  <li><span>{{ n.day.isoformat() }}：{{ n.content }}</span>
-    <form method="post" action="/annotations/{{ n.id }}/delete"><button class="link danger" type="submit">删除</button></form>
+  <li><span>{{ n.day.isoformat() }}: {{ n.content }}</span>
+    <form method="post" action="/annotations/{{ n.id }}/delete"><button class="link danger" type="submit">Delete</button></form>
   </li>
   {% else %}
-  <li class="empty">暂无标注</li>
+  <li class="empty">No annotations yet</li>
   {% endfor %}
 </ul>
 <div id="annotate-modal" class="modal-mask" hidden>
   <form class="modal" method="post" action="/annotations">
-    <p>为 <strong id="annotate-day"></strong> 添加标注</p>
+    <p>Add annotation for <strong id="annotate-day"></strong></p>
     <input type="hidden" name="day" id="annotate-day-input">
-    <label for="annotate-content">标注内容</label>
+    <label for="annotate-content">Annotation</label>
     <input id="annotate-content" name="content" maxlength="100">
     <div class="modal-actions">
-      <button type="button" class="btn" id="annotate-cancel">取消</button>
-      <button type="submit" class="btn btn-primary">保存标注</button>
+      <button type="button" class="btn" id="annotate-cancel">Cancel</button>
+      <button type="submit" class="btn btn-primary">Save Annotation</button>
     </div>
   </form>
 </div>

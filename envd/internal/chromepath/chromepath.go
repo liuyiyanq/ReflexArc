@@ -1,4 +1,4 @@
-// Package chromepath 查找本机可用的 Chromium.
+// Package chromepath locates an available local Chromium binary.
 package chromepath
 
 import (
@@ -8,7 +8,7 @@ import (
 	"runtime"
 )
 
-// Find 依次查找 ENVD_CHROME、Playwright 缓存里的 Chromium、系统里常见的 Chromium，找不到返回空串.
+// Find searches ENVD_CHROME, Playwright's cached Chromium, and common system Chromium binaries in order, returning an empty string if none is found.
 func Find() string {
 	if p := os.Getenv("ENVD_CHROME"); p != "" {
 		return p
@@ -25,7 +25,7 @@ func Find() string {
 	return ""
 }
 
-// playwrightChrome 返回 Playwright 缓存里版本号最大的 Chromium，没有则返回空串.
+// playwrightChrome returns the highest-versioned Chromium in Playwright's cache, or an empty string if none exists.
 func playwrightChrome(home, goos string) string {
 	pattern := map[string]string{
 		"darwin": "Library/Caches/ms-playwright/chromium-*/chrome-mac-arm64/" +

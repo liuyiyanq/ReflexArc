@@ -1,8 +1,9 @@
-"""企业门户：首页 Canvas 访问量图表、会议室预订网格、分页通讯录、iframe 里的公告管理、
-封闭 Shadow DOM 的通知设置和个人资料表单。
+"""Enterprise Portal: Canvas traffic chart on the home page, meeting room booking grid,
+paginated directory, iframe notice management, closed Shadow DOM notification settings,
+and a profile form.
 
-启动：uvicorn portal.app:create_app --factory
-环境变量：DATABASE_URL、RESET_TOKEN；REDIS_URL 可选，本应用不使用 Redis。
+Run: uvicorn portal.app:create_app --factory
+Env vars: DATABASE_URL, RESET_TOKEN; REDIS_URL is optional (unused by this app).
 """
 
 import hmac
@@ -25,26 +26,27 @@ from portal.schema import bookings, notices, people, prefs, visits
 
 PAGE_SIZE = 10
 NOTIFY = {
-    "email_notify": "邮件通知",
-    "sms_notify": "短信通知",
-    "app_notify": "App 推送",
-    "weekly_digest": "每周摘要",
+    "email_notify": "Email Notifications",
+    "sms_notify": "SMS Notifications",
+    "app_notify": "App Push",
+    "weekly_digest": "Weekly Digest",
 }
-LANGUAGES = ["简体中文", "繁體中文", "English"]
+LANGUAGES = ["Simplified Chinese", "Traditional Chinese", "English"]
 MESSAGES = {
-    "booked": "预订成功",
-    "cancelled": "已取消预订",
-    "saved": "设置已保存",
-    "profile": "个人资料已保存",
-    "notice": "公告已更新",
-    "created": "公告已创建",
+    "booked": "Booking confirmed",
+    "cancelled": "Booking cancelled",
+    "saved": "Settings saved",
+    "profile": "Profile saved",
+    "notice": "Notice updated",
+    "created": "Notice created",
 }
-WEEKDAYS = "一二三四五六日"
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.globals.update(USER=CURRENT_USER, ROOMS=ROOMS, DEPTS=DEPTS)
-templates.env.filters["cn_day"] = lambda d: f"{int(d[5:7])} 月 {int(d[8:10])} 日"
-templates.env.filters["weekday"] = lambda d: "周" + WEEKDAYS[datetime.fromisoformat(d).weekday()]
+templates.env.filters["short_day"] = lambda d: f"{MONTHS[int(d[5:7]) - 1]} {int(d[8:10])}"
+templates.env.filters["weekday"] = lambda d: WEEKDAYS[datetime.fromisoformat(d).weekday()]
 
 
 def create_app(db: Engine | None = None, reset_token: str | None = None) -> FastAPI:
@@ -106,7 +108,7 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
         with engine.connect() as conn:
             rows = conn.execute(select(visits.c.channel, visits.c.pv).where(visits.c.day == day)).all()
         if not rows:
-            raise HTTPException(404, "没有这一天的访问数据")
+            raise HTTPException(404, "No visit data for this date")
         by = dict(rows)
         rows = [(c, by.get(c, 0)) for c in CHANNELS]
         return render(request, "visits.html", day=day, rows=rows, total=sum(by.values()))
@@ -139,11 +141,11 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
     ):
         title = title.strip()
         if room not in ROOMS or day not in DAYS or not FIRST_HOUR <= hour < LAST_HOUR or hours not in (1, 2, 3):
-            raise HTTPException(400, "预订参数不合法")
+            raise HTTPException(400, "Invalid booking parameters")
         if not title:
-            raise HTTPException(400, "请填写会议主题")
+            raise HTTPException(400, "Please enter a meeting title")
         if hour + hours > LAST_HOUR:
-            raise HTTPException(400, f"会议室只开放到 {LAST_HOUR}:00")
+            raise HTTPException(400, f"Meeting rooms are only open until {LAST_HOUR}:00")
         end = hour + hours
         with engine.begin() as conn:
             clash = conn.execute(
@@ -157,7 +159,7 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
                 )
             ).scalar_one()
             if clash:
-                raise HTTPException(409, "该时段已被预订")
+                raise HTTPException(409, "This time slot is already booked")
             conn.execute(
                 insert(bookings).values(
                     room=room, day=day, start_hour=hour, hours=hours, title=title[:32], owner=CURRENT_USER
@@ -170,9 +172,9 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
         with engine.begin() as conn:
             b = conn.execute(select(bookings).where(bookings.c.id == booking_id)).mappings().first()
             if b is None:
-                raise HTTPException(404, "预订不存在")
+                raise HTTPException(404, "Booking not found")
             if b["owner"] != CURRENT_USER:
-                raise HTTPException(403, "只能取消自己的预订")
+                raise HTTPException(403, "You can only cancel your own bookings")
             conn.execute(delete(bookings).where(bookings.c.id == booking_id))
         return back(f"/rooms?{urlencode({'day': b['day']})}", "cancelled")
 
@@ -213,7 +215,7 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
         with engine.connect() as conn:
             p = conn.execute(select(people).where(people.c.id == person_id)).mappings().first()
         if p is None:
-            raise HTTPException(404, "没有这个人")
+            raise HTTPException(404, "Person not found")
         return render(request, "person.html", p=p)
 
     @app.get("/notices")
@@ -235,13 +237,13 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
         with engine.connect() as conn:
             n = conn.execute(select(notices).where(notices.c.id == notice_id)).mappings().first()
         if n is None:
-            raise HTTPException(404, "公告不存在")
+            raise HTTPException(404, "Notice not found")
         return render(request, "frame_view.html", n=n)
 
     @app.post("/notices/frame")
     def notice_create(title: str = Form(""), body: str = Form(""), publish: str = Form("")):
         if not title.strip() or not body.strip():
-            raise HTTPException(400, "请填写标题和正文")
+            raise HTTPException(400, "Please enter a title and body")
         with engine.begin() as conn:
             conn.execute(
                 insert(notices).values(
@@ -259,7 +261,7 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
         with engine.begin() as conn:
             n = conn.execute(select(notices).where(notices.c.id == notice_id)).mappings().first()
             if n is None:
-                raise HTTPException(404, "公告不存在")
+                raise HTTPException(404, "Notice not found")
             if op == "pin":
                 values = {"pinned": 0 if n["pinned"] else 1}
             elif op == "publish":
@@ -286,7 +288,7 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
         values = {k: "on" if form.get(k) == "on" else "off" for k in NOTIFY}
         lang = form.get("language", "")
         if lang not in LANGUAGES:
-            raise HTTPException(400, "语言不合法")
+            raise HTTPException(400, "Invalid language")
         save_prefs({**values, "language": str(lang)})
         return back("/settings", "saved")
 
@@ -301,7 +303,7 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
     def save_profile(mobile: str = Form(""), desk: str = Form(""), signature: str = Form("")):
         mobile = mobile.strip()
         if not (mobile.isdigit() and len(mobile) == 11):
-            raise HTTPException(400, "手机号须为 11 位数字")
+            raise HTTPException(400, "Mobile number must be 11 digits")
         save_prefs({"mobile": mobile, "desk": desk.strip()[:16], "signature": signature.strip()[:64]})
         return back("/profile", "profile")
 
@@ -313,7 +315,7 @@ def create_app(db: Engine | None = None, reset_token: str | None = None) -> Fast
         try:
             frozen["now"] = datetime.fromisoformat(now) if now else None
         except ValueError as e:
-            raise HTTPException(400, "now 须为 ISO 8601 时间") from e
+            raise HTTPException(400, "now must be an ISO 8601 timestamp") from e
         return {"ok": True}
 
     @app.get("/__health")

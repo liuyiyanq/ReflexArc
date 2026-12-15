@@ -1,4 +1,4 @@
-// Package instance 把 App 容器、实例库、Redis db 和沙箱浏览器组装成池里的一个环境实例.
+// Package instance assembles an app container, database schema, Redis DB, and sandboxed browser into a pooled environment instance.
 package instance
 
 import (
@@ -16,41 +16,41 @@ import (
 	"github.com/liuyiyanq/ReflexArc/envd/internal/sandbox"
 )
 
-// MaxRedisDB 是可分配给实例的 Redis db 编号的默认上限（dev 环境的 Redis 开了 64 个 db，留出 0 和高位给测试）.
+// MaxRedisDB is the default upper bound on Redis DB indices assignable to instances (dev Redis exposes 64 DBs, reserving 0 and high indices for tests).
 const MaxRedisDB = 60
 
-// Env 是一个就绪的环境实例，存放在 pool.Slot.Data 里.
+// Env is a ready environment instance stored in pool.Slot.Data.
 type Env struct {
 	Inst    reset.Instance
 	App     *Container
 	Browser *sandbox.Browser
-	// ResetMs 是最近一次状态重置的耗时，供指标使用
+	// ResetMs is the duration of the most recent state reset, used for metrics.
 	ResetMs float64
 }
 
-// Config 是一类实例（一个池）的参数.
+// Config configures one class of instances (a single pool).
 type Config struct {
 	Pool   string
 	App    AppSpec
 	Launch sandbox.LaunchConfig
-	// Now 是 fixture 的冻结时间，回收时用它和 seed 0 做默认重置
+	// Now is the frozen timestamp for the fixture, used with seed 0 for default resets during recycling.
 	Now time.Time
-	// RedisDBBase 是独立池的编号偏移量。共享池使用全局槽位号，偏移量为零。
+	// RedisDBBase is the Redis DB index offset for independent pools. Shared pools use global slot indices and leave this zero.
 	RedisDBBase int
-	// MaxRedisDB 是 Redis db 编号上限，0 表示用 MaxRedisDB 常量
+	// MaxRedisDB is the upper bound on Redis DB indices; 0 falls back to the MaxRedisDB constant.
 	MaxRedisDB int
 }
 
-// Backend 实现 pool.Backend.
+// Backend implements pool.Backend.
 type Backend struct {
 	cfg      Config
 	resetter *reset.Resetter
 	runner   Runner
-	// OnReset 在每次状态重置完成后回调，参数是耗时
+	// OnReset is invoked after each completed state reset with its duration.
 	OnReset func(d time.Duration)
 }
 
-// NewBackend 创建一个池的后端.
+// NewBackend creates a pool backend.
 func NewBackend(cfg Config, resetter *reset.Resetter, runner Runner) (*Backend, error) {
 	if resetter == nil {
 		return nil, errors.New("resetter is nil")
@@ -61,7 +61,7 @@ func NewBackend(cfg Config, resetter *reset.Resetter, runner Runner) (*Backend, 
 	return &Backend{cfg: cfg, resetter: resetter, runner: runner}, nil
 }
 
-// Create 建实例库、起 App（容器或进程）、重置状态、拉起浏览器并做就绪检查.
+// Create provisions the instance schema, starts the app (container or process), resets state, launches the browser, and checks readiness.
 func (b *Backend) Create(ctx context.Context, s *pool.Slot) error {
 	redisDB := b.cfg.RedisDBBase + s.Index
 	maxDB := b.cfg.MaxRedisDB
@@ -97,7 +97,7 @@ func (b *Backend) Create(ctx context.Context, s *pool.Slot) error {
 	return b.refresh(ctx, env)
 }
 
-// Recycle 关掉旧浏览器，重置数据并拉起新浏览器.
+// Recycle closes the old browser, resets state, and launches a fresh browser.
 func (b *Backend) Recycle(ctx context.Context, s *pool.Slot) error {
 	env, ok := s.Data.(*Env)
 	if !ok || env.App == nil {
@@ -112,7 +112,7 @@ func (b *Backend) Recycle(ctx context.Context, s *pool.Slot) error {
 	return b.refresh(ctx, env)
 }
 
-// Destroy 释放浏览器、容器和实例库.
+// Destroy tears down the browser, app container/process, and instance schema.
 func (b *Backend) Destroy(ctx context.Context, s *pool.Slot) error {
 	env, ok := s.Data.(*Env)
 	if !ok {
@@ -156,7 +156,7 @@ func (b *Backend) containerName(s *pool.Slot) string {
 	return fmt.Sprintf("reflexarc-env-%s-%d", sanitize(b.cfg.Pool), s.ID)
 }
 
-// cdpHTTP 把 ws://127.0.0.1:port/devtools/... 转成 http://127.0.0.1:port.
+// cdpHTTP converts ws://127.0.0.1:port/devtools/... to http://127.0.0.1:port.
 func cdpHTTP(ws string) string {
 	rest := strings.TrimPrefix(ws, "ws://")
 	host, _, _ := strings.Cut(rest, "/")

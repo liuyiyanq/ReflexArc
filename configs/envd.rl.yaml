@@ -1,12 +1,12 @@
-# 同一训练步的任务分布会波动。按应用预留 40 个名额，其余 20 个由各池共享。
-# 预留只保证容量，实例按需创建；全局槽位 1..60 对应 Redis db 1..60。
+# Task distribution fluctuates within a training step. Reserve 40 slots per app, with the remaining 20 shared across pools.
+# Reservations only guarantee capacity; instances are created on demand. Global slots 1..60 map to Redis db 1..60.
 pool_capacity: 60
 grpc_addr: 127.0.0.1:50051
-# Prometheus 跑在 colima 里，通过 host.docker.internal 访问宿主机上的这个端口
+# Prometheus runs inside colima and scrapes this port on the host via host.docker.internal
 metrics_addr: 127.0.0.1:9464
 mysql_dsn: root:reflexarc@tcp(127.0.0.1:3306)/
 redis_addr: 127.0.0.1:6379
-# 为空时自动查找（ENVD_CHROME、Playwright 缓存、系统 Chromium）
+# Auto-detect when empty (ENVD_CHROME, Playwright cache, system Chromium)
 chrome_path: ""
 work_dir: /tmp/reflexarc-envd-rl
 lease_ttl: 30s

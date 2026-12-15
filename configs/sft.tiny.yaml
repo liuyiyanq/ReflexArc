@@ -1,4 +1,4 @@
-# 本地 CPU 冒烟：极小的随机初始化 Qwen3-VL，几条成功的冷启动轨迹，走通 SFT 的数据构造、损失掩码、训练和保存（INF-05）
+# Local CPU smoke test: tiny randomly initialized Qwen3-VL with a few successful cold-start trajectories, verifying SFT data construction, loss masking, training, and saving (INF-05)
 base_model: trl-internal-testing/tiny-Qwen3VLForConditionalGeneration
 runs: [runs/ver01-jev/teacher, runs/ver01-jev/rule]
 out_dir: runs/sft-tiny

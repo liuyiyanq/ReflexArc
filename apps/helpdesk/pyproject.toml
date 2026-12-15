@@ -1,7 +1,7 @@
 [project]
 name = "helpdesk"
 version = "0.1.0"
-description = "ReflexArc 自建测试应用：工单与审批（分页筛选、批量操作、自动补全、弹窗）"
+description = "ReflexArc built-in test app: tickets & approvals (paging/filtering, bulk actions, autocomplete, modals)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.163.1",

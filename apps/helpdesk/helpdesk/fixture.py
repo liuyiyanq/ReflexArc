@@ -1,4 +1,4 @@
-"""固定的工单、评论和审批数据：内容与任务一一对应，seed 只影响时间的分钟数。"""
+"""Deterministic ticket, comment, and approval fixture data mapped 1:1 to tasks; seed only affects minute offsets."""
 
 import hashlib
 import random
@@ -11,82 +11,371 @@ from sqlalchemy.engine import Engine
 from helpdesk.schema import approvals, comments, daily_stats, duty, kb_articles, metadata, prefs, tickets
 
 BASE_TIME = datetime(2026, 5, 12, 9, 0)
-CURRENT_USER = "王磊"
-# 名字相近的处理人放在一起，指派时要看清楚
-AGENTS = ["王磊", "李娜", "李楠", "张伟", "张薇", "刘洋", "陈静"]
-CATEGORIES = ["账号", "网络", "硬件", "软件", "权限"]
+CURRENT_USER = "Marcus Cole"
+# Similar agent names are grouped together so assignees must be selected carefully
+AGENTS = ["Marcus Cole", "Elena Park", "Ellen Park", "Daniel Reed", "Danielle Reed", "Owen Brooks", "Claire Lin"]
+CATEGORIES = ["Account", "Network", "Hardware", "Software", "Access"]
 
-# 标题、提交人、分类、优先级、状态、处理人、描述
+# title, requester, category, priority, status, assignee, description
 TICKETS = [
-    ("邮箱无法登录", "孙悦", "账号", "high", "open", "", "早上开始登录邮箱提示密码错误，确认密码没改过。"),
-    ("会议室投影仪没有信号", "周涛", "硬件", "normal", "open", "张伟", "三楼大会议室投影仪接 HDMI 后无信号。"),
-    ("申请开通财务系统权限", "吴倩", "权限", "normal", "in_progress", "李娜", "新入职财务，需要报销审核权限。"),
-    ("VPN 频繁断线", "郑凯", "网络", "high", "in_progress", "刘洋", "居家办公时 VPN 每十分钟断一次。"),
-    ("打印机卡纸", "冯雪", "硬件", "low", "resolved", "张伟", "二楼打印机持续卡纸。"),
-    ("新电脑需要安装设计软件", "陈晨", "软件", "normal", "open", "", "新领的电脑需要安装设计软件和字体包。"),
-    ("共享盘访问很慢", "杨帆", "网络", "normal", "open", "刘洋", "打开共享盘里的文件要等半分钟以上。"),
-    ("离职员工账号停用", "人事部", "账号", "urgent", "open", "", "销售部赵强今日离职，请停用其所有账号。"),
-    ("显示器闪屏", "黄磊", "硬件", "normal", "in_progress", "张薇", "外接显示器偶尔闪黑屏。"),
-    ("报表系统导出报错", "林静", "软件", "high", "open", "李楠", "导出月度报表时提示内部错误。"),
-    ("访客 Wi-Fi 密码更新", "行政部", "网络", "low", "closed", "刘洋", "每月例行更新访客 Wi-Fi 密码。"),
-    ("申请测试服务器登录权限", "何俊", "权限", "normal", "open", "", "新项目需要测试服务器的只读登录权限。"),
-    ("键盘按键失灵", "罗敏", "硬件", "low", "open", "", "键盘的 E 键经常按不出来。"),
-    ("客户管理系统打不开", "高翔", "软件", "urgent", "in_progress", "李娜", "整个销售部都打不开客户管理系统。"),
-    ("手机无法收取企业邮件", "梁爽", "账号", "normal", "resolved", "李楠", "手机邮件客户端一直提示验证失败。"),
-    ("会议室电话无声音", "宋佳", "硬件", "normal", "open", "张薇", "五楼小会议室的会议电话听不到对方声音。"),
-    ("申请代码仓库写权限", "唐亮", "权限", "high", "open", "陈静", "需要支付项目仓库的写权限。"),
-    ("办公网 IP 冲突", "韩梅", "网络", "high", "open", "", "电脑提示 IP 地址冲突，无法上网。"),
-    ("杀毒软件过期提醒", "曹阳", "软件", "low", "resolved", "陈静", "杀毒软件每天弹窗提示授权过期。"),
-    ("门禁卡失效", "许诺", "权限", "normal", "closed", "李楠", "门禁卡刷不开四楼的门。"),
-    ("笔记本电池鼓包", "邓超", "硬件", "urgent", "open", "", "笔记本电池明显鼓起，底壳变形。"),
-    ("办公软件激活失败", "彭丽", "软件", "normal", "in_progress", "陈静", "重装系统后办公软件无法激活。"),
-    ("域账号被锁定", "蒋文", "账号", "high", "open", "李娜", "输错几次密码后域账号被锁定。"),
-    ("申请外网白名单", "谢宇", "网络", "normal", "open", "", "需要访问供应商的接口地址。"),
-    ("鼠标没有反应", "董洁", "硬件", "low", "resolved", "张伟", "无线鼠标换了电池也没有反应。"),
-    ("考勤系统数据不同步", "人事部", "软件", "high", "in_progress", "李楠", "门禁打卡记录没有同步到考勤系统。"),
-    ("申请共享盘财务目录权限", "吴倩", "权限", "normal", "open", "", "需要访问共享盘的财务目录。"),
-    ("视频会议卡顿", "周涛", "网络", "normal", "resolved", "刘洋", "视频会议画面经常卡住。"),
-    ("新员工开通邮箱", "人事部", "账号", "normal", "open", "", "市场部新员工钱多多下周一入职。"),
-    ("扫描仪驱动安装", "冯雪", "硬件", "low", "in_progress", "张薇", "新扫描仪在电脑上识别不到。"),
-    ("报销系统上传附件失败", "林静", "软件", "normal", "open", "陈静", "上传发票图片时一直转圈。"),
-    ("机房空调告警", "运维组", "硬件", "urgent", "in_progress", "张伟", "二号机房空调温度告警。"),
-    ("申请堡垒机账号", "何俊", "权限", "high", "resolved", "李娜", "需要通过堡垒机登录生产服务器。"),
-    ("会议室预订系统登录不了", "宋佳", "账号", "low", "open", "", "预订系统提示账号不存在。"),
-    ("无线网络信号弱", "罗敏", "网络", "low", "open", "刘洋", "靠窗工位的无线信号只有一格。"),
-    ("财务软件升级", "财务部", "软件", "normal", "closed", "陈静", "财务软件需要升级到新版本。"),
+    (
+        "Cannot log in to email",
+        "Chloe Sun",
+        "Account",
+        "high",
+        "open",
+        "",
+        "Started getting an invalid password error this morning; password has not been changed.",
+    ),
+    (
+        "Conference room projector has no signal",
+        "Tom Zhou",
+        "Hardware",
+        "normal",
+        "open",
+        "Daniel Reed",
+        "No signal on the 3F large conference room projector over HDMI.",
+    ),
+    (
+        "Request finance system access",
+        "Grace Wu",
+        "Access",
+        "normal",
+        "in_progress",
+        "Elena Park",
+        "New finance hire needing expense review permissions.",
+    ),
+    (
+        "Frequent VPN disconnections",
+        "Kevin Zheng",
+        "Network",
+        "high",
+        "in_progress",
+        "Owen Brooks",
+        "VPN drops every ten minutes while working from home.",
+    ),
+    ("Printer paper jam", "Sophie Feng", "Hardware", "low", "resolved", "Daniel Reed", "The 2F printer keeps jamming."),
+    (
+        "Install design software on new laptop",
+        "Chris Chen",
+        "Software",
+        "normal",
+        "open",
+        "",
+        "Newly issued laptop needs design software and font packs installed.",
+    ),
+    (
+        "Shared drive is very slow",
+        "Evan Yang",
+        "Network",
+        "normal",
+        "open",
+        "Owen Brooks",
+        "Opening files on the shared drive takes over half a minute.",
+    ),
+    (
+        "Disable departing employee accounts",
+        "HR",
+        "Account",
+        "urgent",
+        "open",
+        "",
+        "Mark Zhao in Sales leaves today; please disable all of his accounts.",
+    ),
+    (
+        "Monitor screen flickering",
+        "Leo Huang",
+        "Hardware",
+        "normal",
+        "in_progress",
+        "Danielle Reed",
+        "External monitor occasionally flickers black.",
+    ),
+    (
+        "Reporting system export error",
+        "Julia Ross",
+        "Software",
+        "high",
+        "open",
+        "Ellen Park",
+        "Exporting monthly reports fails with an internal error.",
+    ),
+    (
+        "Guest Wi-Fi password rotation",
+        "Admin",
+        "Network",
+        "low",
+        "closed",
+        "Owen Brooks",
+        "Routine monthly update of the guest Wi-Fi password.",
+    ),
+    (
+        "Request test server login access",
+        "Jason He",
+        "Access",
+        "normal",
+        "open",
+        "",
+        "New project needs read-only login access to the test server.",
+    ),
+    (
+        "Keyboard key unresponsive",
+        "Mia Luo",
+        "Hardware",
+        "low",
+        "open",
+        "",
+        "The E key on the keyboard often fails to register.",
+    ),
+    (
+        "CRM system will not open",
+        "Sean Gao",
+        "Software",
+        "urgent",
+        "in_progress",
+        "Elena Park",
+        "The entire Sales team cannot open the CRM system.",
+    ),
+    (
+        "Cannot receive work email on phone",
+        "Sonia Liang",
+        "Account",
+        "normal",
+        "resolved",
+        "Ellen Park",
+        "Mobile mail client keeps showing an authentication failure.",
+    ),
+    (
+        "No audio on conference room phone",
+        "Lucy Song",
+        "Hardware",
+        "normal",
+        "open",
+        "Danielle Reed",
+        "Cannot hear the other side on the 5F small conference room phone.",
+    ),
+    (
+        "Request code repo write access",
+        "Lucas Tang",
+        "Access",
+        "high",
+        "open",
+        "Claire Lin",
+        "Need write permissions for the payments project repository.",
+    ),
+    (
+        "Office network IP conflict",
+        "Maya Han",
+        "Network",
+        "high",
+        "open",
+        "",
+        "Computer reports an IP address conflict and cannot get online.",
+    ),
+    (
+        "Antivirus expiration alert",
+        "Ryan Cao",
+        "Software",
+        "low",
+        "resolved",
+        "Claire Lin",
+        "Antivirus pops up a license expiration alert every day.",
+    ),
+    (
+        "Keycard badge not working",
+        "Noah Xu",
+        "Access",
+        "normal",
+        "closed",
+        "Ellen Park",
+        "Badge will not unlock the 4F door.",
+    ),
+    (
+        "Swollen laptop battery",
+        "Eric Deng",
+        "Hardware",
+        "urgent",
+        "open",
+        "",
+        "Laptop battery is visibly swollen and warping the bottom case.",
+    ),
+    (
+        "Office suite activation failed",
+        "Lily Peng",
+        "Software",
+        "normal",
+        "in_progress",
+        "Claire Lin",
+        "Cannot activate the office suite after reinstalling the OS.",
+    ),
+    (
+        "Domain account locked out",
+        "Victor Jiang",
+        "Account",
+        "high",
+        "open",
+        "Elena Park",
+        "Domain account locked after several wrong password attempts.",
+    ),
+    (
+        "Request external network allowlist",
+        "Alan Xie",
+        "Network",
+        "normal",
+        "open",
+        "",
+        "Need to reach a vendor API endpoint.",
+    ),
+    (
+        "Mouse not responding",
+        "Ruby Dong",
+        "Hardware",
+        "low",
+        "resolved",
+        "Daniel Reed",
+        "Wireless mouse still does not respond after replacing batteries.",
+    ),
+    (
+        "Attendance data out of sync",
+        "HR",
+        "Software",
+        "high",
+        "in_progress",
+        "Ellen Park",
+        "Badge clock-in records are not syncing to the attendance system.",
+    ),
+    (
+        "Request shared drive finance access",
+        "Grace Wu",
+        "Access",
+        "normal",
+        "open",
+        "",
+        "Need access to the finance folder on the shared drive.",
+    ),
+    (
+        "Video conferencing lag",
+        "Tom Zhou",
+        "Network",
+        "normal",
+        "resolved",
+        "Owen Brooks",
+        "Video call freezes frequently.",
+    ),
+    (
+        "Create email for new hire",
+        "HR",
+        "Account",
+        "normal",
+        "open",
+        "",
+        "New hire Sam Qian joins Marketing next Monday.",
+    ),
+    (
+        "Scanner driver installation",
+        "Sophie Feng",
+        "Hardware",
+        "low",
+        "in_progress",
+        "Danielle Reed",
+        "New scanner is not recognized by the computer.",
+    ),
+    (
+        "Expense system attachment upload failed",
+        "Julia Ross",
+        "Software",
+        "normal",
+        "open",
+        "Claire Lin",
+        "Uploading receipt images spins indefinitely.",
+    ),
+    (
+        "Server room AC temperature alert",
+        "Ops Team",
+        "Hardware",
+        "urgent",
+        "in_progress",
+        "Daniel Reed",
+        "Temperature alarm triggered on server room #2 AC unit.",
+    ),
+    (
+        "Request bastion host account",
+        "Jason He",
+        "Access",
+        "high",
+        "resolved",
+        "Elena Park",
+        "Need to log in to production servers via the bastion host.",
+    ),
+    (
+        "Cannot log in to room booking system",
+        "Lucy Song",
+        "Account",
+        "low",
+        "open",
+        "",
+        "Room booking system says the account does not exist.",
+    ),
+    (
+        "Weak Wi-Fi signal",
+        "Mia Luo",
+        "Network",
+        "low",
+        "open",
+        "Owen Brooks",
+        "Only one bar of Wi-Fi signal at the window desk.",
+    ),
+    (
+        "Finance software upgrade",
+        "Finance",
+        "Software",
+        "normal",
+        "closed",
+        "Claire Lin",
+        "Finance software needs to be upgraded to the latest version.",
+    ),
 ]
 
-# 工单序号（从 1 开始）、作者、内容、是否内部备注
+# ticket_id (1-based), author, body, internal
 COMMENTS = [
-    (2, "张伟", "已经换过一根 HDMI 线，还是没有信号。", 0),
-    (4, "刘洋", "已收集日志，怀疑是家用路由器的问题。", 1),
-    (4, "郑凯", "换了网络也一样会断。", 0),
-    (14, "李娜", "数据库连接数打满，正在排查。", 1),
-    (15, "李楠", "已指导重新配置账户，问题解决。", 0),
-    (26, "李楠", "同步任务在凌晨失败过一次。", 1),
-    (32, "张伟", "已联系厂商维修，预计今天下午到。", 0),
+    (2, "Daniel Reed", "Tried replacing the HDMI cable, still no signal.", 0),
+    (4, "Owen Brooks", "Collected logs; suspect it is a home router issue.", 1),
+    (4, "Kevin Zheng", "It still disconnects even after switching networks.", 0),
+    (14, "Elena Park", "Database connection pool is maxed out; investigating now.", 1),
+    (15, "Ellen Park", "Guided the user through reconfiguring the account; resolved.", 0),
+    (26, "Ellen Park", "The sync job failed once early this morning.", 1),
+    (32, "Daniel Reed", "Contacted vendor for repair; technician expected this afternoon.", 0),
 ]
 
-# 类型、申请人、部门、金额、天数、事由、状态、审批意见
+# kind, applicant, department, amount, days, reason, status, comment
 APPROVALS = [
-    ("leave", "孙悦", "市场部", 0, 2, "家中有事", "pending", ""),
-    ("expense", "郑凯", "销售部", 860, 0, "客户拜访交通费", "pending", ""),
-    ("purchase", "张伟", "IT 部", 4200, 0, "采购备用显示器两台", "pending", ""),
-    ("expense", "林静", "财务部", 320, 0, "部门团建餐费", "pending", ""),
-    ("leave", "黄磊", "设计部", 0, 5, "年假", "pending", ""),
-    ("expense", "高翔", "销售部", 2380, 0, "出差住宿费", "pending", ""),
-    ("purchase", "行政部", "行政部", 1500, 0, "采购办公用品", "pending", ""),
-    ("leave", "陈晨", "设计部", 0, 1, "看病", "pending", ""),
-    ("expense", "周涛", "市场部", 150, 0, "打车费", "pending", ""),
-    ("purchase", "刘洋", "IT 部", 12800, 0, "采购交换机", "pending", ""),
-    ("expense", "唐亮", "研发部", 560, 0, "技术书籍", "approved", "同意"),
-    ("leave", "罗敏", "行政部", 0, 3, "婚假", "approved", "祝新婚快乐"),
-    ("expense", "杨帆", "研发部", 4100, 0, "参加技术大会", "rejected", "超出部门预算"),
-    ("purchase", "陈静", "IT 部", 980, 0, "采购软件授权", "approved", "同意"),
+    ("leave", "Chloe Sun", "Marketing", 0, 2, "Family matter", "pending", ""),
+    ("expense", "Kevin Zheng", "Sales", 860, 0, "Client visit transit", "pending", ""),
+    ("purchase", "Daniel Reed", "IT", 4200, 0, "Purchase two spare monitors", "pending", ""),
+    ("expense", "Julia Ross", "Finance", 320, 0, "Team dinner", "pending", ""),
+    ("leave", "Leo Huang", "Design", 0, 5, "Annual leave", "pending", ""),
+    ("expense", "Sean Gao", "Sales", 2380, 0, "Business trip hotel", "pending", ""),
+    ("purchase", "Admin", "Admin", 1500, 0, "Office supplies purchase", "pending", ""),
+    ("leave", "Chris Chen", "Design", 0, 1, "Medical appointment", "pending", ""),
+    ("expense", "Tom Zhou", "Marketing", 150, 0, "Taxi fare", "pending", ""),
+    ("purchase", "Owen Brooks", "IT", 12800, 0, "Purchase network switch", "pending", ""),
+    ("expense", "Lucas Tang", "Engineering", 560, 0, "Technical books", "approved", "Approved"),
+    ("leave", "Mia Luo", "Admin", 0, 3, "Marriage leave", "approved", "Congratulations!"),
+    (
+        "expense",
+        "Evan Yang",
+        "Engineering",
+        4100,
+        0,
+        "Tech conference attendance",
+        "rejected",
+        "Over department budget",
+    ),
+    ("purchase", "Claire Lin", "IT", 980, 0, "Purchase software license", "approved", "Approved"),
 ]
 
 
-# 近 7 天每天各分类新建的工单数，只画在 Canvas 统计图上
+# Daily new ticket counts by category over the last 7 days, rendered only on the Canvas chart
 STATS = {
     "2026-05-06": (3, 2, 4, 1, 2),
     "2026-05-07": (2, 5, 3, 2, 1),
@@ -97,17 +386,40 @@ STATS = {
     "2026-05-12": (3, 2, 1, 2, 1),
 }
 
-# 标题、正文、状态
+# title, body, status
 KB = [
-    ("VPN 连接指南", "先确认客户端版本不低于 5.2，再用域账号登录；仍连不上请提交网络类工单。", "published"),
-    ("打印机卡纸处理", "先打开后盖检查定影单元有没有残纸，再清理进纸辊。", "draft"),
-    ("新员工账号开通流程", "人事部提交工单后，IT 在一个工作日内开通邮箱和域账号。", "published"),
-    ("密码重置说明", "域账号密码可在自助平台重置，邮箱密码同步更新。", "published"),
-    ("共享盘权限申请", "在工单里写明目录路径和需要的权限，由部门负责人审批。", "draft"),
+    (
+        "VPN Connection Guide",
+        (
+            "Make sure your client is version 5.2 or higher and sign in with your domain account. "
+            "If you still cannot connect, submit a Network ticket."
+        ),
+        "published",
+    ),
+    (
+        "Clearing Printer Paper Jams",
+        "Open the rear cover first to check the fuser unit for stuck paper, then clean the feed rollers.",
+        "draft",
+    ),
+    (
+        "New Hire Account Setup",
+        "After HR submits a ticket, IT provisions email and domain accounts within one business day.",
+        "published",
+    ),
+    (
+        "Password Reset Guide",
+        "Domain passwords can be reset on the self-service portal; email passwords sync automatically.",
+        "published",
+    ),
+    (
+        "Shared Drive Access Request",
+        "Specify the folder path and required permissions in your ticket for department manager approval.",
+        "draft",
+    ),
 ]
 
-# 周一到周日的值班人
-DUTY = ["李娜", "李楠", "陈静", "刘洋", "张薇", "张伟", "王磊"]
+# On-call agents for Monday through Sunday
+DUTY = ["Elena Park", "Ellen Park", "Claire Lin", "Owen Brooks", "Danielle Reed", "Daniel Reed", "Marcus Cole"]
 PREFS = {"auto_assign": "on", "sms_remind": "off"}
 
 
@@ -117,7 +429,7 @@ def generate(seed: int) -> dict[str, list[dict[str, Any]]]:
     ticket_rows = []
     for i, (title, requester, category, priority, status, assignee, desc) in enumerate(TICKETS, start=1):
         created = BASE_TIME - timedelta(hours=(n - i) * 5, minutes=rng.randint(0, 50))
-        resolution = "已处理完毕。" if status in ("resolved", "closed") else ""
+        resolution = "Issue resolved." if status in ("resolved", "closed") else ""
         ticket_rows.append(
             {
                 "id": i,

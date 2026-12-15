@@ -15,13 +15,13 @@ FAKE_TS_KEY = "test-" + "x" * 32
 FAKE_OR_KEY = "sk-or-v1-" + "y" * 32
 
 
-def ep(eid: str, seed: int = 0, clicks: tuple[str, ...] = ("3",), msg: str = "完成", success: bool = True) -> Episode:
+def ep(eid: str, seed: int = 0, clicks: tuple[str, ...] = ("3",), msg: str = "done", success: bool = True) -> Episode:
     steps = [PrimitiveStep(action="click", target=c) for c in clicks]
     turn = PlannerTurn(
         observation_ref="abc",
-        action={"action": "dispatch", "executor": "dom", "subgoal": "发货"},
+        action={"action": "dispatch", "executor": "dom", "subgoal": "Ship"},
         exec_call=ExecutorCall(
-            executor="dom", subgoal="发货", status="claimed_done", message=msg, cost=Cost(api_usd=0.001), steps=steps
+            executor="dom", subgoal="Ship", status="claimed_done", message=msg, cost=Cost(api_usd=0.001), steps=steps
         ),
     )
     return Episode(
@@ -41,24 +41,24 @@ def ep(eid: str, seed: int = 0, clicks: tuple[str, ...] = ("3",), msg: str = "�
 def test_redaction_removes_injected_keys() -> None:
     leaky = ep(
         "e1",
-        msg=f"请求失败：Authorization: Bearer {FAKE_OR_KEY} key={FAKE_TS_KEY} cookie=session=abcdef123456",
+        msg=f"Request failed: Authorization: Bearer {FAKE_OR_KEY} key={FAKE_TS_KEY} cookie=session=abcdef123456",
     )
     secrets = secret_values({"TYPESAFE_API_KEY": FAKE_TS_KEY, "HOME": "/Users/x", "SHORT_KEY": "abc"})
-    assert secrets == [FAKE_TS_KEY], "只收集名字像密钥且足够长的环境变量"
+    assert secrets == [FAKE_TS_KEY], "only collect secret-named env vars that are long enough"
     clean = redact_episode(leaky, secrets)
     dumped = clean.model_dump_json()
     assert FAKE_OR_KEY not in dumped and FAKE_TS_KEY not in dumped and "session=abcdef123456" not in dumped
     assert REDACTED in clean.turns[0].exec_call.message
-    assert clean.turns[0].exec_call.subgoal == "发货", "正常内容不受影响"
+    assert clean.turns[0].exec_call.subgoal == "Ship", "normal content should remain untouched"
 
 
 def test_dedupe() -> None:
     eps = [
         ep("a", seed=0, clicks=("3",)),
-        ep("b", seed=0, clicks=("3",)),  # 与 a 动作序列相同
-        ep("c", seed=1, clicks=("3",)),  # seed 不同，保留
-        ep("d", seed=0, clicks=("4",)),  # 动作不同，保留
-        ep("e", seed=0, clicks=("3",), msg="另一种自述"),  # 自述不同但动作相同，去掉
+        ep("b", seed=0, clicks=("3",)),  # same action sequence as a
+        ep("c", seed=1, clicks=("3",)),  # different seed; keep
+        ep("d", seed=0, clicks=("4",)),  # different actions; keep
+        ep("e", seed=0, clicks=("3",), msg="different report"),  # different message but same actions; drop
     ]
     assert action_signature(eps[0]) == action_signature(eps[1]) != action_signature(eps[3])
     assert [e.episode_id for e in dedupe(eps)] == ["a", "c", "d"]

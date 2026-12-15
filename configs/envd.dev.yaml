@@ -1,10 +1,10 @@
-# 本地开发用的 envd 配置：依赖 make dev-up 起来的 MySQL / Redis，以及下列各应用的镜像和模板库。
+# Local development envd config: requires MySQL / Redis started via make dev-up, plus images and template DBs for the apps below.
 grpc_addr: 127.0.0.1:50051
-# Prometheus 跑在 colima 里，通过 host.docker.internal 访问宿主机上的这个端口
+# Prometheus runs inside colima and scrapes this port on the host via host.docker.internal
 metrics_addr: 127.0.0.1:9464
 mysql_dsn: root:reflexarc@tcp(127.0.0.1:3306)/
 redis_addr: 127.0.0.1:6379
-# 为空时自动查找（ENVD_CHROME、Playwright 缓存、系统 Chromium）
+# Auto-detect when empty (ENVD_CHROME, Playwright cache, system Chromium)
 chrome_path: ""
 work_dir: /tmp/reflexarc-envd
 lease_ttl: 30s

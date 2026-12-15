@@ -8,7 +8,7 @@ import (
 	"github.com/pkg/errors"
 )
 
-// Group 管理多个应用的保底和共享容量。组内只在变更实例状态时持锁，后端 I/O 始终在锁外执行。
+// Group coordinates reserved and shared capacity across multiple apps. Locks are only held for state transitions; backend I/O always runs outside the lock.
 type Group struct {
 	mu       sync.Mutex
 	capacity int
@@ -17,7 +17,7 @@ type Group struct {
 	evicting bool
 }
 
-// NewGroup 创建共享容量组，槽位编号也是全局 Redis db 编号。
+// NewGroup creates a shared capacity group whose slot indices also serve as global Redis DB numbers.
 func NewGroup(capacity int) *Group {
 	return &Group{capacity: capacity, pools: make(map[*Pool]struct{}), changed: make(chan struct{})}
 }
@@ -39,7 +39,7 @@ func (g *Group) register(p *Pool) error {
 	return nil
 }
 
-// allocateLocked 先扣除其他池尚未使用的保底，避免热点应用占满全局容量。
+// allocateLocked deducts unused reserved capacity of other pools first so hot apps cannot starve others.
 func (g *Group) allocateLocked(p *Pool) int {
 	available := g.capacity
 	used := make(map[int]bool)
@@ -64,7 +64,7 @@ func (g *Group) allocateLocked(p *Pool) int {
 	return 0
 }
 
-// evictLocked 每次只淘汰一个最久空闲的共享实例，防止等待者被重复唤醒时过量淘汰。
+// evictLocked evicts at most one longest-idle shared instance at a time to prevent over-eviction when multiple waiters wake up.
 func (g *Group) evictLocked(requester *Pool) {
 	if g.evicting {
 		return
@@ -97,7 +97,7 @@ func (g *Group) evictLocked(requester *Pool) {
 		defer g.mu.Unlock()
 		g.evicting = false
 		if err != nil {
-			// 容器可能仍在使用 Redis db，保留槽位，关闭池时重试清理。
+			// Container may still be using the Redis DB; keep the slot reserved and retry cleanup when closing the pool.
 			oldest.state = StateQuarantined
 			owner.quarantined++
 			slog.Error("evict slot", "pool", owner.cfg.Name, "slot", oldest.slot.ID, "err", err)

@@ -1,13 +1,13 @@
 {% extends "kb_base.html" %}
 {% block content %}
 <table>
-  <thead><tr><th>标题</th><th>状态</th><th>操作</th></tr></thead>
+  <thead><tr><th>Title</th><th>Status</th><th>Action</th></tr></thead>
   <tbody>
   {% for a in rows %}
     <tr>
       <td><a href="/kb/frame/{{ a.id }}">{{ a.title }}</a></td>
-      <td>{{ '已发布' if a.status == 'published' else '草稿' }}</td>
-      <td class="ops"><form method="post" action="/kb/frame/{{ a.id }}/publish"><button type="submit">{{ '撤回' if a.status == 'published' else '发布' }}</button></form></td>
+      <td>{{ 'Published' if a.status == 'published' else 'Draft' }}</td>
+      <td class="ops"><form method="post" action="/kb/frame/{{ a.id }}/publish"><button type="submit">{{ 'Unpublish' if a.status == 'published' else 'Publish' }}</button></form></td>
     </tr>
   {% endfor %}
   </tbody>

@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}收入总览{% endblock %}
+{% block title %}Revenue Overview{% endblock %}
 {% block content %}
 <div class="cards">
-  <div class="card"><div class="label">近 12 个月总收入</div><div class="num">¥{{ "{:,.2f}".format(kpi.revenue) }}</div></div>
-  <div class="card"><div class="label">近 12 个月订单数</div><div class="num">{{ "{:,}".format(kpi.orders) }}</div></div>
+  <div class="card"><div class="label">Total Revenue (Last 12 Months)</div><div class="num">CNY {{ "{:,.2f}".format(kpi.revenue) }}</div></div>
+  <div class="card"><div class="label">Total Orders (Last 12 Months)</div><div class="num">{{ "{:,}".format(kpi.orders) }}</div></div>
 </div>
-<p class="hint">点击柱子查看当月每日收入。</p>
-<canvas id="chart" width="1000" height="440" aria-label="月度收入柱状图"></canvas>
+<p class="hint">Click a bar to view daily revenue for that month.</p>
+<canvas id="chart" width="1000" height="440" aria-label="Monthly Revenue Bar Chart"></canvas>
 {% endblock %}
 {% block script %}<script>Charts.monthlyBars(document.getElementById('chart'), {{ chart | safe }});</script>{% endblock %}

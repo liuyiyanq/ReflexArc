@@ -1,10 +1,12 @@
-"""ENV-08 验收：可复现性与并发压测。
+"""ENV-08 acceptance: reproducibility and concurrency soak test.
 
-  repro：同一 (task, seed) 重置 N 次，比较每次 Observe 的无障碍树哈希，以及执行同一条标准答案脚本后的 Verify 结果。
-  soak ：W 路并发循环执行全部任务的标准答案，持续 D 分钟；每分钟采样 envd 内存、Chromium 进程数、实例容器数、
-         工作目录残留，结束时检查是否泄漏，并输出环境就绪耗时（Reset 耗时）分布。
+  repro: Reset the same (task, seed) N times; compare the Observe accessibility tree hash
+         and the Verify result after running the same golden solution script.
+  soak : Run golden solutions for all tasks in a loop with W concurrent workers for D minutes;
+         sample envd memory, Chromium process count, instance container count, and work_dir
+         leftovers every minute, check for leaks on exit, and report Reset latency distribution.
 
-用法（envd 用 configs/envd.soak.yaml 启动）：
+Usage (start envd with configs/envd.soak.yaml):
   uv run python scripts/envd_soak.py repro --runs 100
   uv run python scripts/envd_soak.py soak --workers 8 --minutes 60 --out /tmp/soak.json
 """
@@ -96,8 +98,8 @@ def repro(args) -> None:
             consistent = len(hashes) == 1 and all(results)
             ok &= consistent
             print(
-                f"{'✓' if consistent else '✗'} {task_id}: {args.runs} 次重置，无障碍树哈希 {len(hashes)} 种，"
-                f"Verify 成功 {sum(results)}/{args.runs}",
+                f"{'✓' if consistent else '✗'} {task_id}: {args.runs} resets, {len(hashes)} unique ax_tree hashes, "
+                f"Verify passed {sum(results)}/{args.runs}",
                 flush=True,
             )
     raise SystemExit(0 if ok else 1)
@@ -162,7 +164,7 @@ def soak(args) -> None:
                     r = run_one(stub, pw, golden, task_id, seed=rng.randint(0, 1000))
                     with lock:
                         results.append(r)
-                except Exception as e:  # noqa: BLE001 记录后继续压测
+                except Exception as e:  # noqa: BLE001 record error and continue soak test
                     with lock:
                         errors.append(f"{task_id}: {type(e).__name__}: {str(e).splitlines()[0][:200]}")
 
@@ -177,9 +179,10 @@ def soak(args) -> None:
         with lock:
             done, failed = len(results), sum(not r["success"] for r in results)
         print(
-            f"[{(s['t'] - samples[0]['t']) / 60:5.1f} min] 完成 {done} 条（Verify 失败 {failed}，异常 {len(errors)}）"
-            f" envd {s['envd_rss_mb']:.0f}MB goroutines {s['goroutines']:.0f} 浏览器 {s['chrome_browsers']}"
-            f" 容器 {s['containers']} 实例 {s['instances']:.0f} load {s['load1']:.1f}",
+            f"[{(s['t'] - samples[0]['t']) / 60:5.1f} min] completed {done} "
+            f"(Verify failed {failed}, errors {len(errors)})"
+            f" envd {s['envd_rss_mb']:.0f}MB goroutines {s['goroutines']:.0f} browsers {s['chrome_browsers']}"
+            f" containers {s['containers']} instances {s['instances']:.0f} load {s['load1']:.1f}",
             flush=True,
         )
     for t in threads:

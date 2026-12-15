@@ -1,1 +1,4 @@
-"""cms：ReflexArc 的内容管理测试应用，正文编辑器在 iframe 里，标签、发布、分类等组件在封闭 Shadow DOM 里。"""
+"""cms: ReflexArc content management test app.
+
+Uses an iframe body editor and closed Shadow DOM controls for tags, status, and categories.
+"""

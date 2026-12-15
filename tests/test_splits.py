@@ -25,9 +25,9 @@ def test_build_and_check(tmp_path) -> None:
     m.splits["train"].append(m.splits["val"][0])
     tasks["a.new.z_001"] = spec("a.new.z_001", "a")
     errors = check(m, tasks)
-    assert any("同时出现" in e for e in errors) and any("a.new.z 不在" in e for e in errors)
+    assert any("appears in both" in e for e in errors) and any("a.new.z is missing" in e for e in errors)
     m.splits["val"].append("b.q.y")
-    assert any("不该在 val" in e or "同时出现" in e for e in check(m, tasks))
+    assert any("should not be in val" in e or "appears in both" in e for e in check(m, tasks))
 
 
 def test_repo_manifest_is_consistent() -> None:

@@ -19,12 +19,12 @@ import (
 	"github.com/liuyiyanq/ReflexArc/envd/internal/testutil"
 )
 
-// center 返回第一个匹配 selector 且文字包含 text 的元素中心坐标，模拟视觉执行器给出的坐标.
+// center returns the center coordinates of the first element matching selector and text, simulating a visual executor's click target.
 func center(t *testing.T, tab context.Context, selector, text string) *envv1.Action {
 	t.Helper()
 	js := `(() => {
 	  const els = [...document.querySelectorAll(` + "`" + selector + "`" + `)], want = ` + "`" + text + "`" + `;
-	  // 先按元素自身文字匹配，再按所在 label 的文字匹配（checkbox、输入框）
+	  // Match by the element's own text first, then by its label text (for checkboxes and inputs).
 	  const el = els.find(e => (e.innerText || '').trim() === want)
 	    || els.find(e => (e.labels && [...e.labels].some(l => l.innerText.includes(want))) || want === '');
 	  if (!el) return null;
@@ -33,11 +33,11 @@ func center(t *testing.T, tab context.Context, selector, text string) *envv1.Act
 	})()`
 	xy, err := chromedp.Run(tab, chromedp.Evaluate[[]float64](js))
 	require.NoError(t, err)
-	require.Len(t, xy, 2, "找不到 %s %q", selector, text)
+	require.Len(t, xy, 2, "element not found: %s %q", selector, text)
 	return click(xy[0], xy[1])
 }
 
-// TestPage_ShopTasks 只用坐标点击、输入和按键完成 shop-admin 的 3 个任务，再查库核对.
+// TestPage_ShopTasks completes 3 shop-admin tasks using only coordinate clicks, typing, and keys, then verifies state in the database.
 func TestPage_ShopTasks(t *testing.T) {
 	env := testutil.Shop(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -70,11 +70,11 @@ func TestPage_ShopTasks(t *testing.T) {
 		check func(t *testing.T, orderNo string)
 	}{
 		{
-			name: "给待发货订单发货",
+			name: "ship a paid order",
 			run: func(t *testing.T, orderNo string) {
 				do(t, goTo(env.URL+"/orders/"+orderNo))
-				do(t, center(t, tab, "button", "发货"))
-				do(t, center(t, tab, "#confirm-modal button", "确定"))
+				do(t, center(t, tab, "form[action$='/ship'] button", ""))
+				do(t, center(t, tab, "#confirm-modal #confirm-ok", ""))
 			},
 			check: func(t *testing.T, orderNo string) {
 				var status string
@@ -84,29 +84,29 @@ func TestPage_ShopTasks(t *testing.T) {
 			},
 		},
 		{
-			name: "给订单添加备注",
+			name: "add an order note",
 			run: func(t *testing.T, orderNo string) {
 				do(t, goTo(env.URL+"/orders/"+orderNo))
 				do(t, center(t, tab, "#note-content", ""))
-				do(t, typ("客户要求周末送达"))
+				do(t, typ("Customer requested weekend delivery"))
 				do(t, key("Enter"))
 			},
 			check: func(t *testing.T, orderNo string) {
 				var n int
 				require.NoError(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+env.Schema+
-					".order_notes WHERE order_no = ? AND content = '客户要求周末送达'", orderNo).Scan(&n))
+					".order_notes WHERE order_no = ? AND content = 'Customer requested weekend delivery'", orderNo).Scan(&n))
 				assert.Equal(t, 1, n)
 			},
 		},
 		{
-			name: "修改通知邮箱并关闭短信通知",
+			name: "update notification email and disable SMS notifications",
 			run: func(t *testing.T, _ string) {
 				do(t, goTo(env.URL+"/settings"))
 				do(t, center(t, tab, "#notify_email", ""))
 				do(t, key("Control+A"))
 				do(t, typ("ops@example.com"))
-				do(t, center(t, tab, "input[name=notify_sms]", "短信通知"))
-				do(t, center(t, tab, "button", "保存设置"))
+				do(t, center(t, tab, "input[name=notify_sms]", ""))
+				do(t, center(t, tab, "form[action='/settings'] button[type=submit]", ""))
 			},
 			check: func(t *testing.T, _ string) {
 				got, err := rdb.HGetAll(ctx, "shop:settings").Result()

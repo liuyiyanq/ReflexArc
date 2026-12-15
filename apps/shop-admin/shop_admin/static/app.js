@@ -1,4 +1,4 @@
-// 带 data-confirm 的表单提交前弹出页面内的确认框（不用 window.confirm，原生对话框会卡住自动化执行器）
+// Show an in-page confirmation modal before submitting forms with data-confirm (avoid window.confirm, which blocks automation).
 (() => {
   const mask = document.getElementById("confirm-modal");
   const text = document.getElementById("confirm-text");

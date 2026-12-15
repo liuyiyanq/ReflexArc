@@ -1,6 +1,7 @@
-// 封闭 Shadow DOM 组件：控件在 closed shadow root 里，外部脚本和 DOM 类执行器都碰不到，
-// 只能看截图按坐标操作。组件把当前值写进表单里的隐藏字段，随“保存文章”一起提交。
-// window.__hitPoint(id) 返回组件内某个控件的页面坐标，供标准答案脚本点击。
+// Closed Shadow DOM components: controls live inside a closed shadow root, unreachable by external scripts
+// or DOM-based executors, so they must be operated by screenshot coordinates. Components sync their current
+// value to a hidden input inside the form so it is submitted with "Save Article".
+// window.__hitPoint(id) returns page coordinates for a control inside a component for golden scripts to click.
 (() => {
   const hitEls = new Map();
   window.__hitPoint = (id) => {
@@ -10,7 +11,7 @@
     return {x: r.left + r.width / 2, y: r.top + r.height / 2};
   };
   const CSS = `
-    :host { display: inline-block; font: 14px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    :host { display: inline-block; font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     .chip { display: inline-flex; align-items: center; gap: 4px; background: #e8f3ff; color: #1664ff; border-radius: 3px; padding: 2px 8px; margin-right: 6px; }
     .chip span.x { cursor: pointer; color: #86909c; padding: 0 2px; }
     input { padding: 4px 6px; border: 1px solid #d0d3d6; border-radius: 4px; width: 110px; font: inherit; }
@@ -44,19 +45,19 @@
     shell(html) { this.root.innerHTML = `<style>${CSS}</style>${html}`; }
   }
 
-  // 标签：每个标签带 × 删除；输入框加“添加”按钮
+  // Tags: each chip has a × delete control; input box plus "Add Tag" button
   customElements.define('cms-tags', class extends Base {
     render() {
       const tags = this.value ? this.value.split(',') : [];
-      this.shell(tags.map((t, i) => `<span class="chip">${t}<span class="x" data-i="${i}" title="删除标签 ${t}">×</span></span>`).join('')
-        + `<input placeholder="新标签"> <button type="button">添加标签</button>`);
+      this.shell(tags.map((t, i) => `<span class="chip">${t}<span class="x" data-i="${i}" title="Remove tag ${t}">×</span></span>`).join('')
+        + `<input placeholder="New tag"> <button type="button">Add Tag</button>`);
       this.root.querySelectorAll('.x').forEach((x) => {
         this.reg('remove:' + tags[x.dataset.i], x);
         x.addEventListener('click', () => { tags.splice(Number(x.dataset.i), 1); this.value = tags.join(','); this.render(); });
       });
       const input = this.reg('input', this.root.querySelector('input'));
       const add = () => {
-        const t = input.value.trim().replace(/,|，/g, '');
+        const t = input.value.trim().replace(/,|\uff0c/g, '');
         if (t && !tags.includes(t)) tags.push(t);
         this.value = tags.join(','); this.render();
       };
@@ -65,7 +66,7 @@
     }
   });
 
-  // 开关：点击在 on / off 两个值之间切换
+  // Switch: click toggles between on / off values
   customElements.define('cms-switch', class extends Base {
     render() {
       const on = this.value === this.getAttribute('on');
@@ -77,7 +78,7 @@
     }
   });
 
-  // 下拉：点击当前值展开选项列表，点击选项选中
+  // Dropdown: click current value to expand options, then click an option to select it
   customElements.define('cms-select', class extends Base {
     render(open = false) {
       const opts = this.getAttribute('options').split('|');

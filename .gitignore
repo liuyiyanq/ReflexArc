@@ -1,24 +1,24 @@
-# 本地密钥，禁止提交
+# Local secrets, do not commit
 .env
 .env.*
 !.env.example
 
-# Python 环境与缓存
+# Python environments and caches
 .venv/
 __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# 构建产物
+# Build artifacts
 bin/
 
-# 本地跑出来的轨迹
+# Locally generated trajectories
 /runs/
 
-# 本地数据集产物
+# Local dataset artifacts
 /data/
 
-# 本地数据集版本清单（引用本地 Parquet 路径）
+# Local dataset version manifests (reference local Parquet paths)
 /datasets/
 
 # macOS

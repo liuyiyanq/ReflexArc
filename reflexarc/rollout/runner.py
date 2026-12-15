@@ -1,4 +1,4 @@
-"""并发 runner：按“任务 × seed”批量跑轨迹，同时进行的轨迹数不超过 concurrency。"""
+"""Concurrent runner: executes trajectories in batches over (task x seed) with at most concurrency active at once."""
 
 import asyncio
 import logging

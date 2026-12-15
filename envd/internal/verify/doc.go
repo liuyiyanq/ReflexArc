@@ -1,2 +1,2 @@
-// Package verify 读取任务定义，按 sql / redis / url_match / dom / answer 判定任务和里程碑.
+// Package verify loads task definitions and evaluates tasks and milestones via sql, redis, url_match, dom, and answer checks.
 package verify

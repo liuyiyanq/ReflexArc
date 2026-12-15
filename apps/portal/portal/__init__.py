@@ -1,4 +1,5 @@
-"""portal：ReflexArc 的企业门户测试应用，混合预订网格、分页通讯录、iframe 公告、Canvas 图表和封闭 Shadow DOM 设置。
+"""portal: ReflexArc's enterprise portal test app combining a room booking grid,
+paginated directory, iframe notices, Canvas chart, and closed Shadow DOM settings.
 
-训练中不使用，作为没见过的应用测试泛化。
+Excluded from training and used as an unseen app to evaluate generalization.
 """

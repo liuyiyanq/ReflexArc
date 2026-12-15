@@ -1,4 +1,4 @@
-"""执行器统一接口：Planner 按名字选执行器，执行器按子目标操作页面并返回结果。"""
+"""Unified executor interface: Planner selects executors by name; executors act on pages and return results."""
 
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -9,20 +9,20 @@ from reflexarc.rollout.env_client import EnvHandle
 
 @dataclass(frozen=True)
 class ExecutorCard:
-    """执行器能力说明，会渲染进 Planner 的 system prompt。"""
+    """Executor capability summary rendered into the Planner's system prompt."""
 
     name: str
     description: str
-    # 不擅长的页面特征，如 has_iframe、has_canvas、shadow_root
+    # Weak page features, e.g. has_iframe, has_canvas, shadow_root
     weak_on: tuple[str, ...] = ()
     est_step_latency_s: float = 1.0
     est_step_cost_usd: float = 0.0
 
     def render(self) -> str:
-        weak = f"；不擅长：{'、'.join(self.weak_on)}" if self.weak_on else ""
+        weak = f"; weak on: {', '.join(self.weak_on)}" if self.weak_on else ""
         return (
-            f"- {self.name}：{self.description}（单步约 {self.est_step_latency_s:g}s、"
-            f"${self.est_step_cost_usd:.4f}{weak}）"
+            f"- {self.name}: {self.description} (~{self.est_step_latency_s:g}s/step, "
+            f"${self.est_step_cost_usd:.4f}{weak})"
         )
 
 
@@ -36,12 +36,13 @@ class ExecRequest:
 @dataclass
 class ExecResult:
     status: ExecStatus
-    # 执行器自己的结论，不可直接信任
+    # Executor's self-reported conclusion; should not be trusted directly
     message: str = ""
     steps: list[PrimitiveStep] = field(default_factory=list)
     latency_s: float = 0.0
     cost: Cost = field(default_factory=Cost)
-    # 非空表示基础设施异常（上游不可用、超预算、环境失效），与执行失败区分开
+    # Non-empty indicates an infrastructure error (upstream unavailable, budget exceeded, env lost),
+    # distinct from execution failure
     error_code: str | None = None
 
 

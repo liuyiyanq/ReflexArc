@@ -1,8 +1,9 @@
-"""路由小模型基线（VER-05）：用页面特征和子目标文字预测快执行器能否完成，分数高于阈值就派给快执行器。
+"""Small router model baseline (VER-05): predicts whether a fast executor can succeed from page features and
+subgoal text, dispatching to the fast executor when the score exceeds a threshold.
 
-训练样本取“全程快执行器”配置的轨迹：第一回合的页面特征 + 任务指令 → 这条轨迹是否成功。
-同一个任务的多条轨迹必须落在同一折，否则模型会背下任务本身；所以按任务分组做交叉拟合，
-每个任务的分数都来自没见过它的那一折模型。
+Training samples come from "all-fast" episodes: turn-0 page features + task instruction -> episode success.
+Multiple episodes of the same task must stay in the same fold to prevent memorization; cross-fitting is
+grouped by task so every task's score comes from a fold that never saw it.
 """
 
 import math
@@ -30,7 +31,7 @@ class Sample:
 
 
 def samples_from(episodes: list[Episode], tasks: dict[str, TaskSpec]) -> list[Sample]:
-    """只取第一回合派给快执行器、且记录了页面特征的轨迹。"""
+    """Keep only episodes whose first turn dispatched to a fast executor and recorded page features."""
     out = []
     for ep in episodes:
         if not ep.turns or ep.task_id not in tasks:
@@ -61,7 +62,7 @@ def featurize(features: list[dict], texts: list[str]) -> np.ndarray:
 
 
 def cross_fit(samples: list[Sample], folds: int = 5, seed: int = 0) -> tuple[dict[str, float], float]:
-    """按任务分组交叉拟合：返回每个任务的快执行器成功概率（来自没见过它的模型）和整体 AUC。"""
+    """Group-by-task cross-fitting: returns out-of-fold fast-executor success probabilities per task and overall AUC."""
     x = featurize([s.features for s in samples], [s.instruction for s in samples])
     y = np.array([s.label for s in samples])
     groups = np.array([s.task_id for s in samples])
@@ -82,7 +83,7 @@ def cross_fit(samples: list[Sample], folds: int = 5, seed: int = 0) -> tuple[dic
 
 
 def fit_predict(train: list[Sample], targets: list[Sample], seed: int = 0) -> dict[str, float]:
-    """在 train 上拟合一个模型，给 targets 里每个任务打分；targets 的标签不参与训练。"""
+    """Fit a model on `train` and score each task in `targets`; target labels are never used for training."""
     model = LogisticRegression(C=1.0, max_iter=1000, class_weight="balanced", random_state=seed)
     model.fit(featurize([s.features for s in train], [s.instruction for s in train]), [s.label for s in train])
     pred = model.predict_proba(featurize([s.features for s in targets], [s.instruction for s in targets]))[:, 1]

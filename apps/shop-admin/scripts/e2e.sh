@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 构建 shop-admin 镜像，接到本地依赖的网络上启动，再跑 Playwright 端到端测试。需要先 make dev-up。
-# 额外的 docker build 参数（如代理）可通过 SHOP_BUILD_ARGS 传入。
+# Build the shop-admin image, attach it to the local dependency network, and run Playwright E2E tests. Requires `make dev-up` first.
+# Extra docker build arguments (such as proxies) can be passed via SHOP_BUILD_ARGS.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

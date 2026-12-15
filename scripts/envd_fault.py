@@ -1,7 +1,8 @@
-"""envd 故障注入：App 容器挂掉、浏览器崩溃后，实例被剔除并补位，Reset 仍能拿到可用实例。
+"""envd fault injection: verify that when an app container dies or the browser crashes,
+the bad instance is quarantined and replaced, and Reset still returns a healthy instance.
 
-用法：先 make envd-run（min_idle=1），再 uv run python scripts/envd_fault.py。
-需要能执行 docker（DOCKER_HOST 指向 colima）。
+Usage: run `make envd-run` (min_idle=1) first, then `uv run python scripts/envd_fault.py`.
+Requires docker access (DOCKER_HOST pointing to colima).
 """
 
 import json
@@ -76,22 +77,25 @@ def env_containers() -> list[str]:
 
 def main() -> None:
     stub = env_pb2_grpc.EnvServiceStub(grpc.insecure_channel(ADDR))
-    check(wait_until(metrics_up), "envd 已启动")
-    check(wait_until(lambda: instances("idle") >= 1), "有空闲实例")
+    check(wait_until(metrics_up), "envd is running")
+    check(wait_until(lambda: instances("idle") >= 1), "idle instance available")
     base = quarantined()
 
-    print("场景一：空闲实例的 App 容器被杀掉")
+    print("Scenario 1: idle instance's app container is killed")
     for name in env_containers():
         subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=True)
     t0 = time.monotonic()
     env = stub.Reset(pb.ResetRequest(task_id=TASK, seed=1), timeout=180)
-    check(bool(env.env_id), f"Reset 换实例后成功（{time.monotonic() - t0:.1f}s，env_id={env.env_id}）")
-    check(quarantined() > base, f"坏实例被剔除（累计剔除 {quarantined()}）")
+    check(
+        bool(env.env_id),
+        f"Reset succeeded after replacing instance ({time.monotonic() - t0:.1f}s, env_id={env.env_id})",
+    )
+    check(quarantined() > base, f"bad instance quarantined (total quarantined: {quarantined()})")
     obs = stub.Observe(pb.ObserveRequest(env_id=env.env_id), timeout=30)
-    check(obs.url.endswith("/orders"), "新实例可正常观测")
+    check(obs.url.endswith("/orders"), "new instance is observable")
     stub.Release(pb.ReleaseRequest(env_id=env.env_id), timeout=10)
 
-    print("场景二：租用中的浏览器崩溃")
+    print("Scenario 2: leased browser crashes")
     base = quarantined()
     env = stub.Reset(pb.ResetRequest(task_id=TASK, seed=2), timeout=180)
     with sync_playwright() as p:
@@ -99,21 +103,21 @@ def main() -> None:
         cdp = browser.new_browser_cdp_session()
         try:
             cdp.send("Browser.crash")
-        except Exception:  # noqa: BLE001 浏览器崩溃时连接会直接断开
+        except Exception:  # noqa: BLE001 connection drops immediately when browser crashes
             pass
     time.sleep(1)
     try:
         stub.Observe(pb.ObserveRequest(env_id=env.env_id), timeout=30)
-        check(False, "浏览器崩溃后 Observe 报错")
+        check(False, "Observe returns error after browser crash")
     except grpc.RpcError as e:
-        check(e.code() == grpc.StatusCode.INTERNAL, f"浏览器崩溃后 Observe 报错（{e.code().name}）")
+        check(e.code() == grpc.StatusCode.INTERNAL, f"Observe returns error after browser crash ({e.code().name})")
     stub.Release(pb.ReleaseRequest(env_id=env.env_id), timeout=10)
-    check(wait_until(lambda: quarantined() > base), "崩溃实例归还后被剔除")
-    check(wait_until(lambda: instances("idle") >= 1), "补位实例就绪")
+    check(wait_until(lambda: quarantined() > base), "crashed instance quarantined after release")
+    check(wait_until(lambda: instances("idle") >= 1), "replacement instance ready")
     env = stub.Reset(pb.ResetRequest(task_id=TASK, seed=3), timeout=180)
-    check(bool(env.env_id), f"之后 Reset 正常（env_id={env.env_id}）")
+    check(bool(env.env_id), f"subsequent Reset succeeded (env_id={env.env_id})")
     stub.Release(pb.ReleaseRequest(env_id=env.env_id), timeout=10)
-    print("故障注入通过")
+    print("Fault injection passed")
 
 
 if __name__ == "__main__":

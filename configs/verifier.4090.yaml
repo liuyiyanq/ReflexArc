@@ -1,7 +1,7 @@
-# GPU 窗口 1：单卡 4090 训练 Verifier（VER-03）；samples 指向 VER-02 产出的带版本号样本集
+# GPU Window 1: train Verifier on a single 4090 (VER-03); samples points to the versioned dataset from VER-02
 base_model: Qwen/Qwen3-VL-2B-Instruct
 samples: runs/ver02/samples.jsonl
-# 留出集（val / test 任务）只用于评估，截图来自 jev 基线的三组轨迹
+# Held-out set (val / test tasks) is used only for evaluation, with screenshots from the three jev baseline trajectory runs
 heldout: runs/ver02-heldout/samples.jsonl
 shots: [runs/ver01-jev/teacher, runs/ver01-jev/rule, runs/bench-jev/fast, runs/bench-jev/rule, runs/bench-jev/vision]
 out_dir: runs/verifier-v1

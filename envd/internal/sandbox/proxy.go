@@ -12,11 +12,11 @@ import (
 	"github.com/pkg/errors"
 )
 
-// BlockedBody 是代理拦截请求时返回的正文，测试和排查时据此识别.
+// BlockedBody is the response body returned when the proxy blocks a request, used for testing and diagnostics.
 const BlockedBody = "blocked by envd sandbox proxy"
 
-// AllowlistProxy 是每个沙箱实例独占的 HTTP 代理：只放行到本实例 App 地址的请求，
-// 并拦截 /__ 开头的内部接口，保证浏览器出不了网、也碰不到 envd 专用的接口.
+// AllowlistProxy is a per-instance HTTP proxy that permits only requests to the instance's app host
+// while blocking internal /__ endpoints so the browser cannot reach the internet or envd-only routes.
 type AllowlistProxy struct {
 	allowed  string
 	listener net.Listener
@@ -25,7 +25,7 @@ type AllowlistProxy struct {
 	once     sync.Once
 }
 
-// StartAllowlistProxy 在 127.0.0.1 的随机端口上启动代理；allowedHost 形如 "127.0.0.1:18001".
+// StartAllowlistProxy starts the proxy on a random port on 127.0.0.1; allowedHost is formatted like "127.0.0.1:18001".
 func StartAllowlistProxy(allowedHost string) (*AllowlistProxy, error) {
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -35,7 +35,7 @@ func StartAllowlistProxy(allowedHost string) (*AllowlistProxy, error) {
 		allowed:  allowedHost,
 		listener: lis,
 		client: &http.Client{
-			// 直连 App，不能再走宿主机的代理环境变量
+			// Connect directly to the app without inheriting host proxy environment variables.
 			Transport: &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 16, IdleConnTimeout: 30 * time.Second},
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
@@ -47,12 +47,12 @@ func StartAllowlistProxy(allowedHost string) (*AllowlistProxy, error) {
 	return p, nil
 }
 
-// Addr 返回代理监听地址.
+// Addr returns the listening address of the proxy.
 func (p *AllowlistProxy) Addr() string {
 	return p.listener.Addr().String()
 }
 
-// Close 关闭代理，可重复调用.
+// Close shuts down the proxy; safe to call repeatedly.
 func (p *AllowlistProxy) Close() error {
 	var err error
 	p.once.Do(func() {
@@ -65,7 +65,7 @@ func (p *AllowlistProxy) Close() error {
 }
 
 func (p *AllowlistProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// 浏览器只访问 http 的 App；CONNECT（https 隧道）一律拒绝
+	// The browser only accesses HTTP apps; reject all CONNECT (HTTPS tunnel) requests.
 	if r.Method == http.MethodConnect || r.URL.Host != p.allowed || strings.HasPrefix(r.URL.Path, "/__") {
 		http.Error(w, BlockedBody, http.StatusForbidden)
 		return

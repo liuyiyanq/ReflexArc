@@ -1,4 +1,6 @@
-"""Verifier 服务的 HTTP 客户端，实现 Agent Loop 的 Verifier 协议（服务端见 reflexarc/verifier/server.py）。"""
+"""HTTP client for the Verifier service implementing the Agent Loop Verifier protocol
+(server in reflexarc/verifier/server.py).
+"""
 
 import asyncio
 import base64

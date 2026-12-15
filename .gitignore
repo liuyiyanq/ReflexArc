@@ -20,3 +20,6 @@ bin/
 
 # 本地数据集版本清单（引用本地 Parquet 路径）
 /datasets/
+
+# macOS
+.DS_Store

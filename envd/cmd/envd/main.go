@@ -87,6 +87,10 @@ func run(cfgPath string) error {
 	pools := map[string]*pool.Pool{}
 	backends := map[string]*instance.Backend{}
 	procs := instance.NewProcess()
+	var group *pool.Group
+	if cfg.PoolCapacity > 0 {
+		group = pool.NewGroup(cfg.PoolCapacity)
+	}
 	for _, pc := range cfg.Pools {
 		now, err := time.ParseInLocation("2006-01-02T15:04:05", pc.Now, time.Local)
 		if err != nil {
@@ -121,6 +125,7 @@ func run(cfgPath string) error {
 			return err
 		}
 		p, err := pool.New(ctx, pool.Config{
+			Group: group, Reserved: pc.Reserved,
 			Name: pc.Name, MinIdle: pc.MinIdle, MaxSize: pc.MaxSize, LeaseTTL: cfg.LeaseTTL, MaxLease: cfg.MaxLease,
 		}, backend)
 		if err != nil {

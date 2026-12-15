@@ -32,3 +32,27 @@ func Test_checkRedisDBs(t *testing.T) {
 		})
 	}
 }
+
+func TestConfig_validatePools(t *testing.T) {
+	tests := []struct {
+		name     string
+		capacity int
+		pool     PoolConfig
+		wantErr  bool
+	}{
+		{"子池上限之和可超过总量", 3, PoolConfig{Reserved: 1, MaxSize: 3}, false},
+		{"总量超过 Redis 范围", 5, PoolConfig{Reserved: 1, MaxSize: 3}, true},
+		{"保底之和超过总量", 3, PoolConfig{Reserved: 2, MaxSize: 2}, true},
+		{"预热超过保底", 3, PoolConfig{Reserved: 1, MinIdle: 2, MaxSize: 3}, true},
+		{"保底超过上限", 3, PoolConfig{Reserved: 2, MaxSize: 1}, true},
+		{"共享模式不能指定独立编号", 3, PoolConfig{MaxSize: 2, RedisDBBase: 1}, true},
+		{"独立模式不能预留共享容量", 0, PoolConfig{Reserved: 1, MaxSize: 2}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := Config{PoolCapacity: tt.capacity, MaxRedisDB: 4, Pools: []PoolConfig{tt.pool, tt.pool}}
+			err := cfg.validatePools()
+			assert.Equal(t, tt.wantErr, err != nil)
+		})
+	}
+}

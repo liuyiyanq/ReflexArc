@@ -1,7 +1,6 @@
-# GRPO 训练用的配置（PERF-02）：一步 16 个任务 × 8 条轨迹同时跑，轨迹从 Reset 到 Release 一直占着实例，
-# 池小了大部分时间在排队（每池 8 个时等实例的中位数约 100 秒，Reset 本身约 1.5 秒）。
-# 实例数按 RL 训练集各应用的任务占比分（helpdesk 47、shop 22、cms 14、dash 14、portal 0），portal 留 2 个给评测。
-# 每个实例（容器 + Chromium）约 0.3GB 内存；共 60 个，占 Redis db 1..60（Redis 开了 64 个库）。
+# 同一训练步的任务分布会波动。按应用预留 40 个名额，其余 20 个由各池共享。
+# 预留只保证容量，实例按需创建；全局槽位 1..60 对应 Redis db 1..60。
+pool_capacity: 60
 grpc_addr: 127.0.0.1:50051
 # Prometheus 跑在 colima 里，通过 host.docker.internal 访问宿主机上的这个端口
 metrics_addr: 127.0.0.1:9464
@@ -23,8 +22,8 @@ pools:
     database_url: mysql+pymysql://root:reflexarc@mysql:3306/%s
     redis_url: redis://redis:6379/%d
     min_idle: 0
-    max_size: 14
-    redis_db_base: 0
+    reserved: 9
+    max_size: 29
   - name: dash
     fixture: tpl_dash_v1
     tasks_dir: apps/dashboard/tasks
@@ -34,8 +33,8 @@ pools:
     database_url: mysql+pymysql://root:reflexarc@mysql:3306/%s
     redis_url: redis://redis:6379/%d
     min_idle: 0
-    max_size: 10
-    redis_db_base: 14
+    reserved: 6
+    max_size: 26
   - name: cms
     fixture: tpl_cms_v1
     tasks_dir: apps/cms/tasks
@@ -45,8 +44,8 @@ pools:
     database_url: mysql+pymysql://root:reflexarc@mysql:3306/%s
     redis_url: redis://redis:6379/%d
     min_idle: 0
-    max_size: 10
-    redis_db_base: 26
+    reserved: 6
+    max_size: 26
   - name: helpdesk
     fixture: tpl_helpdesk_v1
     tasks_dir: apps/helpdesk/tasks
@@ -56,8 +55,8 @@ pools:
     database_url: mysql+pymysql://root:reflexarc@mysql:3306/%s
     redis_url: redis://redis:6379/%d
     min_idle: 0
-    max_size: 24
-    redis_db_base: 36
+    reserved: 17
+    max_size: 37
   - name: portal
     fixture: tpl_portal_v1
     tasks_dir: apps/portal/tasks
@@ -67,5 +66,5 @@ pools:
     database_url: mysql+pymysql://root:reflexarc@mysql:3306/%s
     redis_url: redis://redis:6379/%d
     min_idle: 0
-    max_size: 2
-    redis_db_base: 24
+    reserved: 2
+    max_size: 22

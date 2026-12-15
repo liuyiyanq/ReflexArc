@@ -35,7 +35,7 @@ type Config struct {
 	Launch sandbox.LaunchConfig
 	// Now 是 fixture 的冻结时间，回收时用它和 seed 0 做默认重置
 	Now time.Time
-	// RedisDBBase 是本池 Redis db 编号的起点，本池占用 RedisDBBase+1..RedisDBBase+MaxSize，不同池不能重叠
+	// RedisDBBase 是独立池的编号偏移量。共享池使用全局槽位号，偏移量为零。
 	RedisDBBase int
 	// MaxRedisDB 是 Redis db 编号上限，0 表示用 MaxRedisDB 常量
 	MaxRedisDB int

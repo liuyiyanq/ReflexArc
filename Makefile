@@ -105,7 +105,7 @@ portal-template:
 envd:
 	cd $(GO_DIR) && go build -o ../bin/envd ./cmd/envd
 
-# 本地起 envd：需要 make dev-up、shop-image、shop-template
+# 本地起 envd：先启动依赖并为开发配置中的所有应用构建镜像和模板库
 envd-run: export DOCKER_HOST = unix://$(HOME)/.colima/default/docker.sock
 envd-run: envd
 	bin/envd -config configs/envd.dev.yaml

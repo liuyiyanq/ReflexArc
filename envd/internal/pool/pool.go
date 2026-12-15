@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/pkg/errors"
@@ -20,6 +19,7 @@ type State string
 const (
 	StateWarming     State = "warming"
 	StateIdle        State = "idle"
+	StateEvicting    State = "evicting"
 	StateLeased      State = "leased"
 	StateResetting   State = "resetting"
 	StateQuarantined State = "quarantined"
@@ -35,7 +35,7 @@ var (
 type Slot struct {
 	// ID 在池内单调递增，用于租约和容器命名
 	ID int
-	// Index 是 1..MaxSize 的槽位号，实例销毁后复用；按槽位分配的资源（如 Redis db）用它，不会随剔除次数增长越界
+	// Index 是组内唯一的槽位号，实例销毁后才能分配给其他实例。
 	Index int
 	Data  any
 }
@@ -52,9 +52,12 @@ type Backend interface {
 
 // Config 是一个池的参数.
 type Config struct {
-	Name    string
-	MinIdle int
-	MaxSize int
+	// Group 非空时，Reserved 为本应用保底容量，MaxSize 包含可借用的共享名额。
+	Group    *Group
+	Reserved int
+	Name     string
+	MinIdle  int
+	MaxSize  int
 	// LeaseTTL 是心跳超时：超过这么久没有心跳，租约过期并回收实例
 	LeaseTTL time.Duration
 	// MaxLease 是一条轨迹的总时长上限
@@ -116,12 +119,11 @@ type Pool struct {
 	cancel context.CancelFunc
 	eg     *errgroup.Group
 
-	mu          sync.Mutex
+	group       *Group
 	slots       map[int]*slotState
 	idle        []int
 	nextID      int
 	leaseSeq    int64
-	changed     chan struct{}
 	waiting     int
 	closed      bool
 	quarantined int64
@@ -141,11 +143,20 @@ func New(parent context.Context, cfg Config, backend Backend) (*Pool, error) {
 	if cfg.MaxSize <= 0 || cfg.MinIdle < 0 || cfg.MinIdle > cfg.MaxSize {
 		return nil, errors.Errorf("invalid pool size: min_idle=%d max_size=%d", cfg.MinIdle, cfg.MaxSize)
 	}
+	group := cfg.Group
+	if group == nil {
+		group = NewGroup(cfg.MaxSize)
+		cfg.Reserved = cfg.MaxSize
+	}
 	ctx, cancel := context.WithCancel(parent)
 	eg, ctx := errgroup.WithContext(ctx)
 	p := &Pool{
 		cfg: cfg, backend: backend, ctx: ctx, cancel: cancel, eg: eg,
-		slots: map[int]*slotState{}, changed: make(chan struct{}),
+		slots: map[int]*slotState{}, group: group,
+	}
+	if err := group.register(p); err != nil {
+		cancel()
+		return nil, err
 	}
 	eg.Go(p.replenishLoop)
 	eg.Go(p.reapLoop)
@@ -154,47 +165,52 @@ func New(parent context.Context, cfg Config, backend Backend) (*Pool, error) {
 
 // Acquire 租用一个空闲实例；没有空闲且未达上限时触发新建，然后等待.
 func (p *Pool) Acquire(ctx context.Context) (*Lease, error) {
+	p.group.mu.Lock()
+	defer p.group.mu.Unlock()
+	p.waiting++
+	defer func() {
+		p.waiting--
+		if ctx.Err() != nil && len(p.idle) > 0 {
+			p.notifyLocked()
+		}
+	}()
 	for {
-		p.mu.Lock()
-		if p.closed {
-			p.mu.Unlock()
+		if p.closed || p.ctx.Err() != nil {
 			return nil, ErrClosed
 		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if len(p.idle) > 0 {
-			id := p.idle[0]
-			p.idle = p.idle[1:]
-			l := p.leaseLocked(p.slots[id])
-			p.mu.Unlock()
-			return l, nil
+			var id int
+			if p.cfg.Group == nil {
+				id, p.idle = p.idle[0], p.idle[1:]
+			} else {
+				last := len(p.idle) - 1
+				id, p.idle = p.idle[last], p.idle[:last]
+			}
+			return p.leaseLocked(p.slots[id]), nil
 		}
-		p.waiting++
 		if len(p.slots) < p.cfg.MaxSize && p.countLocked(StateWarming) < p.waiting {
-			p.createLocked()
+			if !p.createLocked() {
+				p.group.evictLocked(p)
+			}
 		}
-		wait := p.changed
-		p.mu.Unlock()
-
-		var err error
+		wait := p.group.changed
+		p.group.mu.Unlock()
 		select {
 		case <-wait:
 		case <-ctx.Done():
-			err = ctx.Err()
 		case <-p.ctx.Done():
-			err = ErrClosed
 		}
-		p.mu.Lock()
-		p.waiting--
-		p.mu.Unlock()
-		if err != nil {
-			return nil, err
-		}
+		p.group.mu.Lock()
 	}
 }
 
 // Heartbeat 续租，返回新的过期时间.
 func (p *Pool) Heartbeat(leaseID string) (time.Time, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	p.group.mu.Lock()
+	defer p.group.mu.Unlock()
 	st, err := p.findLeaseLocked(leaseID)
 	if err != nil {
 		return time.Time{}, err
@@ -205,8 +221,8 @@ func (p *Pool) Heartbeat(leaseID string) (time.Time, error) {
 
 // Get 返回仍然有效的租约.
 func (p *Pool) Get(leaseID string) (*Lease, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	p.group.mu.Lock()
+	defer p.group.mu.Unlock()
 	st, err := p.findLeaseLocked(leaseID)
 	if err != nil {
 		return nil, err
@@ -216,8 +232,8 @@ func (p *Pool) Get(leaseID string) (*Lease, error) {
 
 // MarkBroken 标记实例已损坏（如 CDP 断开），归还后直接剔除而不是回收.
 func (p *Pool) MarkBroken(leaseID string) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	p.group.mu.Lock()
+	defer p.group.mu.Unlock()
 	st, err := p.findLeaseLocked(leaseID)
 	if err != nil {
 		return err
@@ -228,8 +244,8 @@ func (p *Pool) MarkBroken(leaseID string) error {
 
 // Release 归还实例：取消租约 context，异步回收后回到空闲.
 func (p *Pool) Release(leaseID string) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	p.group.mu.Lock()
+	defer p.group.mu.Unlock()
 	st, err := p.findLeaseLocked(leaseID)
 	if err != nil {
 		return err
@@ -240,8 +256,8 @@ func (p *Pool) Release(leaseID string) error {
 
 // Stats 返回各状态的实例数和累计计数.
 func (p *Pool) Stats() Stats {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	p.group.mu.Lock()
+	defer p.group.mu.Unlock()
 	s := Stats{ByState: map[State]int{}, Quarantined: p.quarantined, Recycled: p.recycled, Expired: p.expired}
 	for _, st := range p.slots {
 		s.ByState[st.state]++
@@ -251,9 +267,9 @@ func (p *Pool) Stats() Stats {
 
 // Close 停止接收新租用，等后台协程结束后销毁全部实例.
 func (p *Pool) Close(ctx context.Context) error {
-	p.mu.Lock()
+	p.group.mu.Lock()
 	if p.closed {
-		p.mu.Unlock()
+		p.group.mu.Unlock()
 		return nil
 	}
 	p.closed = true
@@ -262,25 +278,36 @@ func (p *Pool) Close(ctx context.Context) error {
 			st.cancel()
 		}
 	}
-	p.mu.Unlock()
+	p.group.mu.Unlock()
 	p.cancel()
 	_ = p.eg.Wait()
 
-	p.mu.Lock()
+	p.group.mu.Lock()
 	slots := make([]*slotState, 0, len(p.slots))
 	for _, st := range p.slots {
 		slots = append(slots, st)
 	}
-	p.slots = map[int]*slotState{}
 	p.idle = nil
-	p.mu.Unlock()
+	p.group.mu.Unlock()
 
 	var firstErr error
 	for _, st := range slots {
-		if err := p.backend.Destroy(ctx, st.slot); err != nil && firstErr == nil {
-			firstErr = errors.Wrapf(err, "destroy slot %d", st.slot.ID)
+		if err := p.backend.Destroy(ctx, st.slot); err != nil {
+			if firstErr == nil {
+				firstErr = errors.Wrapf(err, "destroy slot %d", st.slot.ID)
+			}
+			continue
 		}
+		p.group.mu.Lock()
+		delete(p.slots, st.slot.ID)
+		p.group.mu.Unlock()
 	}
+	p.group.mu.Lock()
+	if len(p.slots) == 0 {
+		delete(p.group.pools, p)
+	}
+	p.notifyLocked()
+	p.group.mu.Unlock()
 	return firstErr
 }
 
@@ -336,7 +363,7 @@ func (p *Pool) recycle(st *slotState) {
 		ctx, cancel := context.WithTimeout(p.ctx, p.cfg.OpTimeout)
 		err := p.backend.Recycle(ctx, st.slot)
 		cancel()
-		p.mu.Lock()
+		p.group.mu.Lock()
 		if err == nil {
 			st.failures = 0
 			st.state = StateIdle
@@ -346,17 +373,17 @@ func (p *Pool) recycle(st *slotState) {
 				p.idle = append(p.idle, st.slot.ID)
 			}
 			p.notifyLocked()
-			p.mu.Unlock()
+			p.group.mu.Unlock()
 			return
 		}
 		st.failures++
 		failures := st.failures
-		closed := p.closed
-		p.mu.Unlock()
-		slog.Warn("recycle failed", "pool", p.cfg.Name, "slot", st.slot.ID, "failures", failures, "err", err)
+		closed := p.closed || p.ctx.Err() != nil
+		p.group.mu.Unlock()
 		if closed {
 			return
 		}
+		slog.Warn("recycle failed", "pool", p.cfg.Name, "slot", st.slot.ID, "failures", failures, "err", err)
 		if failures >= p.cfg.MaxFailures {
 			p.quarantine(st, err)
 			return
@@ -366,28 +393,35 @@ func (p *Pool) recycle(st *slotState) {
 
 // quarantine 剔除实例：销毁资源后从池中移除，由补位协程新建实例补上.
 func (p *Pool) quarantine(st *slotState, cause error) {
-	p.mu.Lock()
+	p.group.mu.Lock()
 	st.state = StateQuarantined
 	st.since = time.Now()
 	p.quarantined++
 	p.notifyLocked()
-	p.mu.Unlock()
+	p.group.mu.Unlock()
 	slog.Warn("slot quarantined", "pool", p.cfg.Name, "slot", st.slot.ID, "cause", cause)
 
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(p.ctx), p.cfg.OpTimeout)
 	defer cancel()
 	if err := p.backend.Destroy(ctx, st.slot); err != nil {
 		slog.Error("destroy quarantined slot", "pool", p.cfg.Name, "slot", st.slot.ID, "err", err)
+		if p.cfg.Group != nil {
+			return
+		}
 	}
-	p.mu.Lock()
+	p.group.mu.Lock()
 	delete(p.slots, st.slot.ID)
 	p.notifyLocked()
-	p.mu.Unlock()
+	p.group.mu.Unlock()
 }
 
-func (p *Pool) createLocked() {
+func (p *Pool) createLocked() bool {
+	index := p.group.allocateLocked(p)
+	if index == 0 {
+		return false
+	}
 	p.nextID++
-	st := &slotState{slot: &Slot{ID: p.nextID, Index: p.freeIndexLocked()}, state: StateWarming, since: time.Now()}
+	st := &slotState{slot: &Slot{ID: p.nextID, Index: index}, state: StateWarming, since: time.Now()}
 	p.slots[st.slot.ID] = st
 	p.notifyLocked()
 	p.eg.Go(func() error {
@@ -395,10 +429,10 @@ func (p *Pool) createLocked() {
 		err := p.backend.Create(ctx, st.slot)
 		cancel()
 		if err != nil {
-			p.mu.Lock()
+			p.group.mu.Lock()
 			p.createFailures++
 			wait := createBackoff(p.createFailures)
-			p.mu.Unlock()
+			p.group.mu.Unlock()
 			slog.Warn("create slot failed", "pool", p.cfg.Name, "slot", st.slot.ID, "retry_in", wait, "err", err)
 			// 退避期间失败的实例仍占着名额，补位协程不会立刻新建，后端故障或配置错误时不会空转刷日志
 			select {
@@ -408,7 +442,7 @@ func (p *Pool) createLocked() {
 			p.quarantine(st, err)
 			return nil
 		}
-		p.mu.Lock()
+		p.group.mu.Lock()
 		p.createFailures = 0
 		st.state = StateIdle
 		st.since = time.Now()
@@ -416,22 +450,10 @@ func (p *Pool) createLocked() {
 			p.idle = append(p.idle, st.slot.ID)
 		}
 		p.notifyLocked()
-		p.mu.Unlock()
+		p.group.mu.Unlock()
 		return nil
 	})
-}
-
-// freeIndexLocked 返回最小的未占用槽位号.
-func (p *Pool) freeIndexLocked() int {
-	used := make(map[int]bool, len(p.slots))
-	for _, st := range p.slots {
-		used[st.slot.Index] = true
-	}
-	i := 1
-	for used[i] {
-		i++
-	}
-	return i
+	return true
 }
 
 // createBackoff 是第 n 次连续创建失败后的等待时长：从 1s 起翻倍，最多 30s.
@@ -443,19 +465,21 @@ func createBackoff(n int) time.Duration {
 	return min(time.Second<<(n-1), maxBackoff)
 }
 
-// replenishLoop 保证空闲加预热中的实例不少于 MinIdle，总数不超过 MaxSize.
+// replenishLoop 在保底范围内预热，避免后台补位与其他应用争抢共享名额。
 func (p *Pool) replenishLoop() error {
 	tick := time.NewTicker(200 * time.Millisecond)
 	defer tick.Stop()
 	for {
-		p.mu.Lock()
-		if !p.closed {
-			for len(p.idle)+p.countLocked(StateWarming) < p.cfg.MinIdle && len(p.slots) < p.cfg.MaxSize {
-				p.createLocked()
+		p.group.mu.Lock()
+		if !p.closed && p.ctx.Err() == nil {
+			for len(p.idle)+p.countLocked(StateWarming) < p.cfg.MinIdle && len(p.slots) < p.cfg.Reserved {
+				if !p.createLocked() {
+					break
+				}
 			}
 		}
-		wait := p.changed
-		p.mu.Unlock()
+		wait := p.group.changed
+		p.group.mu.Unlock()
 		select {
 		case <-p.ctx.Done():
 			return nil
@@ -476,7 +500,7 @@ func (p *Pool) reapLoop() error {
 		case <-tick.C:
 		}
 		now := time.Now()
-		p.mu.Lock()
+		p.group.mu.Lock()
 		for _, st := range p.slots {
 			if st.state != StateLeased {
 				continue
@@ -487,7 +511,7 @@ func (p *Pool) reapLoop() error {
 				p.endLeaseLocked(st)
 			}
 		}
-		p.mu.Unlock()
+		p.group.mu.Unlock()
 	}
 }
 
@@ -503,8 +527,8 @@ func (p *Pool) countLocked(s State) int {
 
 // notifyLocked 唤醒所有等待状态变化的协程.
 func (p *Pool) notifyLocked() {
-	close(p.changed)
-	p.changed = make(chan struct{})
+	close(p.group.changed)
+	p.group.changed = make(chan struct{})
 }
 
 func slotIDFromLease(pool, leaseID string) (int, bool) {

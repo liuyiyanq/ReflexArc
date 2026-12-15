@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
 # GPU 窗口 2：verl GRPO 训练 Planner（RL-05 小规模、RL-06 正式）。
-# 这份参数还没在 GPU 上实跑过，RL-01 冒烟时按实测的显存和速度调整，尤其是 gpu_memory_utilization、长度和 batch。
 #
 #   MODEL=runs/sft-merged STEPS=5 EXP=smoke bash scripts/gpu/rl_train.sh
 #
-# 前置：envd 已起（configs/rl.yaml 的 envd 地址）、Verifier 服务已起（verifier_url，可留空）、
+# 前置：envd 已起（configs/rl.yaml 的 envd 地址）、仅在配置 verifier_url 时需要 Verifier 服务、
 #      runs/rl-data/{train,val}.parquet 已生成（scripts/rl_dataset.py；别的数据集用 TRAIN_FILE / VAL_FILE 指定）；
 #      每个 checkpoint 约 8.6GB，默认留 8 个，磁盘小时用 KEEP_CKPT 调小；内存小时用 AGENT_WORKERS 减少 rollout worker；
 #      显存大（如 96G）时 OFFLOAD=false 不把参数卸载到主机内存，ROLLOUT_GPU_UTIL 调 vLLM 的显存占比；
 #      rl 环境已装（UV_PROJECT_ENVIRONMENT）、
-#      仓库根目录有 .env；国内机器先 source /data/proxy.sh（TypeSafe 对中国大陆返回 451，见 docs/gpu-window.md）。
-#      envd 用 configs/envd.rl.yaml（实例数按训练集各应用的任务占比分）：同一任务的 G 条轨迹会挤在同一个池子里。
+#      仓库根目录有 .env，执行器的 API 可访问。
+#      envd 用 configs/envd.rl.yaml（按应用保底，剩余容量共享）：同一任务的 G 条轨迹会挤在同一个池子里。
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 

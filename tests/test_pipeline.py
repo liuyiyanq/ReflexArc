@@ -11,8 +11,8 @@ from reflexarc.data.pipeline import (
 )
 from reflexarc.data.schema import Cost, Episode, ExecutorCall, PlannerTurn, PrimitiveStep
 
-FAKE_TS_KEY = "tsk_live_9f8e7d6c5b4a3f2e1d0c"
-FAKE_OR_KEY = "sk-or-v1-0123456789abcdef0123456789abcdef"
+FAKE_TS_KEY = "test-" + "x" * 32
+FAKE_OR_KEY = "sk-or-v1-" + "y" * 32
 
 
 def ep(eid: str, seed: int = 0, clicks: tuple[str, ...] = ("3",), msg: str = "完成", success: bool = True) -> Episode:

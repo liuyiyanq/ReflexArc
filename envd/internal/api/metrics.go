@@ -86,7 +86,7 @@ func (c *poolCollector) Describe(ch chan<- *prometheus.Desc) {
 func (c *poolCollector) Collect(ch chan<- prometheus.Metric) {
 	for name, p := range c.pools {
 		st := p.Stats()
-		for _, s := range []pool.State{pool.StateWarming, pool.StateIdle, pool.StateLeased, pool.StateResetting, pool.StateQuarantined} {
+		for _, s := range []pool.State{pool.StateWarming, pool.StateIdle, pool.StateLeased, pool.StateResetting, pool.StateEvicting, pool.StateQuarantined} {
 			ch <- prometheus.MustNewConstMetric(instancesDesc, prometheus.GaugeValue, float64(st.ByState[s]), name, string(s))
 		}
 		ch <- prometheus.MustNewConstMetric(quarantDesc, prometheus.CounterValue, float64(st.Quarantined), name)

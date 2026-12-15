@@ -21,6 +21,8 @@ type Config struct {
 	LeaseTTL    time.Duration `yaml:"lease_ttl"`
 	MaxLease    time.Duration `yaml:"max_lease"`
 	StepTimeout time.Duration `yaml:"step_timeout"`
+	// PoolCapacity 为零时各池独立，否则按全局槽位分配 Redis db。
+	PoolCapacity int `yaml:"pool_capacity"`
 	// MaxRedisDB 是实例可用的 Redis db 编号上限，要小于 Redis 的 databases；不填时用 instance.MaxRedisDB
 	MaxRedisDB int          `yaml:"max_redis_db"`
 	Pools      []PoolConfig `yaml:"pools"`
@@ -42,6 +44,7 @@ type PoolConfig struct {
 	// 这时 database_url / redis_url 里的主机要写本机可达的地址，image、network 不再使用
 	AppCmd      []string `yaml:"app_cmd"`
 	AppDir      string   `yaml:"app_dir"`
+	Reserved    int      `yaml:"reserved"`
 	MinIdle     int      `yaml:"min_idle"`
 	MaxSize     int      `yaml:"max_size"`
 	RedisDBBase int      `yaml:"redis_db_base"`
@@ -69,10 +72,39 @@ func loadConfig(path string) (*Config, error) {
 	if cfg.MaxRedisDB == 0 {
 		cfg.MaxRedisDB = instance.MaxRedisDB
 	}
-	if err := checkRedisDBs(cfg.Pools, cfg.MaxRedisDB); err != nil {
+	if err := cfg.validatePools(); err != nil {
 		return nil, err
 	}
 	return &cfg, nil
+}
+
+func (c *Config) validatePools() error {
+	if c.PoolCapacity < 0 || c.PoolCapacity > c.MaxRedisDB {
+		return errors.Errorf("pool_capacity %d out of range 0..%d", c.PoolCapacity, c.MaxRedisDB)
+	}
+	reserved := 0
+	for _, pc := range c.Pools {
+		if c.PoolCapacity == 0 {
+			if pc.Reserved != 0 {
+				return errors.Errorf("pool %s: reserved requires pool_capacity", pc.Name)
+			}
+			continue
+		}
+		if pc.RedisDBBase != 0 {
+			return errors.Errorf("pool %s: shared pools use global redis db numbers", pc.Name)
+		}
+		if pc.MinIdle < 0 || pc.MinIdle > pc.Reserved || pc.Reserved > pc.MaxSize || pc.MaxSize <= 0 || pc.MaxSize > c.PoolCapacity {
+			return errors.Errorf("pool %s: require 0 <= min_idle <= reserved <= max_size <= pool_capacity and max_size > 0", pc.Name)
+		}
+		reserved += pc.Reserved
+	}
+	if c.PoolCapacity == 0 {
+		return checkRedisDBs(c.Pools, c.MaxRedisDB)
+	}
+	if reserved > c.PoolCapacity {
+		return errors.Errorf("reserved slots %d exceed pool_capacity %d", reserved, c.PoolCapacity)
+	}
+	return nil
 }
 
 // checkRedisDBs 校验各池占用的 Redis db 区间（base+1..base+max_size）不越界、互不重叠.

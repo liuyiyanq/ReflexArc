@@ -1,107 +1,121 @@
-# ReflexArc：快慢双系统 Web Agent
+# ReflexArc
 
-> 状态：第一版完成（2026-11）。本文记录项目定位、实测结果、技术栈和能力覆盖，不含详细架构设计和实施计划。
+**快慢路由 Web Agent 与 Agentic RL 训练评测系统**
 
-## 项目简介
+ReflexArc 把浏览器任务交给两类执行器。Jev 读取 DOM 和无障碍树，处理检索、填表和点击。视觉执行器（VL）根据截图操作图表、嵌入页面等复杂控件。两者共用一个浏览器会话，切换时保留页面状态。
 
-一个快慢分工的 Web Agent：一个慢规划器负责理解任务、拆分子目标，并决定每一步交给哪个执行器；多个快执行器负责具体的页面操作。规划器的调度策略不靠手写规则，而是在可验证的 Web 环境里用强化学习训练出来。
+常规任务可以直接按页面特征路由。跨页面任务则由 Planner 拆解子目标，结合上一轮的执行结果决定下一步。
 
-项目要回答的问题：在不牺牲成功率的前提下，能否让 Agent 把尽量多的步骤交给又快又便宜的执行器，只在必要时才动用慢而贵的视觉能力。
+## 从查人数到订会议室
 
-## 项目目标
+> 行政部有几个人？帮我订 6 月 9 日 11:00 的 C 会议室 1 小时，主题写“行政部全员会（N 人）”。
 
-下面的简历条目原先是项目的完成标准，指标都留作 X 待实测；现在按实测结果填写。没达到预期的地方照实写，没做的实验（α = 0 消融）不写。每个数字的测量口径见下面的“指标口径”。
+![从通讯录查询人数，切换到会议室网格完成预订，再校验数据库](assets/handoff.gif)
 
-> **ReflexArc｜快慢双系统 Web Agent 与 Agentic RL 训练框架** 2026.11 – 2026.11
->
-> 面向 Web 自动化任务的快慢双系统 Agent。通过统一的 Executor 接口接入 TypeSafe Jev 和视觉 GUI Agent：快执行器处理常规页面操作，视觉 Agent 负责复杂页面兜底，策略模型用 Agentic RL 学习执行器调度；同时配套可验证 Web 环境与评测基准（5 个自建应用、202 个任务）。在训练时没见过的应用上，快慢路由和全程视觉的成功率持平（63% vs 62%），任务耗时 P50 降低 54%，调用成本降低 35%。
->
-> - **可验证环境与 rollout 调度：** 基于 Go 实现环境服务，抽象 reset / step / verify 环境协议，用 goroutine 支撑 RL 训练时 60 个环境实例连续运行 29 小时，满载压测 16 路连续 2 小时无泄漏。通过 context 逐级传递单步和整条轨迹的超时取消，取消时按进程组回收浏览器进程树和容器资源；环境池做预热复用和异常实例剔除；数据库用模板克隆把状态重置做到约 75ms，保证奖励可复现。预热后环境就绪耗时从 18.1 s 降到 2.1 s。
-> - **Rollout 吞吐优化：** 多轮 rollout 中，模型推理要等浏览器执行，GPU 大量空转。针对这个问题，多条轨迹异步并发，一条等浏览器时 vLLM 继续生成其他轨迹；训练侧分块计算 logprob、按 token 预算动态打包 batch；环境实例按各应用的任务占比分配，减少排队。GPU 平均利用率从 27% 提升到 45%，单位时间的有效轨迹产出提升 1.2 倍（每小时 431 → 530 条）。
-> - **轨迹数据管线：** 定义统一的轨迹 Schema（观测、动作、执行器、耗时、成本、判定结果），实现采集、去重、脱敏，按规划错误 / 执行错误 / 环境异常做失败归因，并管理数据集版本。累计产出约 2.2 万条轨迹，支撑 Verifier 训练和 RL 迭代。
-> - **Verifier 小模型：** 执行器自己报告的“已完成”不可靠。为此基于 PyTorch 训练任务完成判定模型（Qwen3-VL-2B + LoRA + 分类头），处理正负样本不均衡和置信度校准，用于失败重试判定。验证集判定准确率 85.9%（直接相信执行器 74.8%），误判完成率从 57.0% 降到 38.0%，ECE 0.061；换到留出任务上准确率 76.4%，对整任务级的假完成拦截有限。
-> - **Agentic RL 调度策略：** 基于 verl 用 GRPO 训练 4B 策略模型，奖励综合任务成功、耗时和调用成本，学习何时交给快执行器、何时切换视觉兜底，以及失败后如何重试。7 种配置各跑 5 遍、给出置信区间和配对检验：同应用的新任务上，RL 策略和规则路由、Verifier 阈值路由打平（79% / 84% / 79%，差异不显著）；在没见过的应用上 RL 比 SFT 显著提升（33% → 38%，p = 0.003），但仍不如按页面特征写死的规则路由（63%），原因定位为训练集里需要视觉的页面只占 14%。
+*根据 GRPO Planner 的一次成功记录，用 Playwright 在本地 Portal 回放关键操作。脚本实际写入并查询数据库，回放时不调用模型。*
 
-## 指标口径
-
-| 指标 | 数值 | 口径 |
-|---|---|---|
-| 留出应用成功率持平 | 规则路由 63%（200/315），全程视觉 62%（194/315） | EVAL-02：portal 应用 63 个任务 × 5 遍，envd Verify 判成功；同任务同 seed 配对 McNemar 精确检验 57 : 51，p = 0.63 |
-| 任务耗时 −54% | 墙钟 P50 35.1 s → 16.1 s | 同上，每条轨迹墙钟耗时的中位数；P90 规则路由更长（130.4 s vs 98.6 s），来自 jev 没做完再换视觉的回退 |
-| 调用成本 −35% | 单任务 API 成本 $0.0023 → $0.0015 | 同上，jev 和视觉执行器的 API 费用按轨迹平均；Planner、Verifier 自部署，不计 |
-| 60 个实例连续 29 小时 | RL-06 共 13276 条轨迹 | RL-06：单张 4090，100 步 GRPO，每步 16 个任务 × 8 条；环境失败除两次代理节点故障外接近 0 |
-| 16 路 2 小时无泄漏 | 11198 条，Verify 失败 0 | PERF-03：12 核机器，shop 应用的标准答案脚本满载压测；envd 内存、goroutine、实例数、浏览器进程第 8 分钟后持平，停止后容器 0 个。8 路时吞吐已到顶（约 95 条/分钟），32 路出现租约过期 |
-| 状态重置约 75ms | Reset P50 | ENV-02：同一任务和 seed 重置 100 次结果一致 |
-| 就绪耗时 18.1 s → 2.1 s | 第一批 Reset P50 | PERF-03：16 路，不预热（建容器、起浏览器、建库）vs 预热 16 个实例；之后的轨迹都走复用实例，复用 Reset P50 约 2.2 s |
-| GPU 利用率 27% → 45% | `nvidia-smi` 每秒采样的平均值 | PERF-01/02：单张 4090，每步 16 个任务 × 8 条，各跑 2–3 步；基线 vs 分块 logprob + 动态 batch + 按任务占比分配实例 |
-| 轨迹产出 1.2 倍 | 每小时有效轨迹 431 → 约 530 条 | 同上；整步耗时 1068 s → 约 870 s。每步随机抽任务，单步耗时波动大，只看趋势。vLLM Prefix Caching 开着，命中率没测 |
-| 约 2.2 万条轨迹 | 22438 条 | 所有基线、采集、训练、评测里真实调用执行器的轨迹；不含标准答案脚本的压测 |
-| Verifier 85.9% / 误判完成率 57.0% → 38.0% | 阈值 0.5，温度缩放后概率 | VER-03：验证集 404 条（按任务 8:2 划分），误判完成率 = 负样本被判完成的比例，对照是“直接相信执行器自报”；留出集 178 条（val / test 任务）上准确率 76.4%，执行器自报完成的 13 条假完成只拦下 2 条 |
-| RL 与各路由对比 | 测试集 79% / 84% / 79%；portal 38% vs SFT 33% vs 规则路由 63% | EVAL-02：测试集 22 个任务、portal 63 个任务，各 5 遍；RL 策略取 RL-06 第 20 步（验证集 3 遍挑出）；按任务 bootstrap 95% 区间宽约 ±13 个点，测试集上前 5 名两两不显著 |
-
-**说明：** 奖励里的过程奖励 α · M，架构原设计用 Verifier 判定里程碑；实现时 Verifier 只输出子目标完成概率、没有里程碑概率，改用环境判定的里程碑（预先写好，Planner 刷不了分），所以 Verifier 没有用作 RL 奖励。去掉过程奖励的“α = 0 消融”没做；任务拆解在 SFT 和 RL 后都基本没出现（60 条验证轨迹里只有 1 条用了不止一个子目标），所以简历条目里去掉了“学习任务拆解”。
-
-## 背景
-
-- **GUI Agent：** 开源模型（Qwen3-VL、GUI-Owl-1.5、UI-TARS-2 等）在 OSWorld、AndroidWorld 上进步很快，但换到没见过的软件环境时成功率下降明显，泛化仍是主要问题。
-- **Agentic RL：** 2026 年 Agent 方向的主线之一，用多轮强化学习训练 Agent 完成长任务，并且越来越重视训练环境和可验证评测的建设。
-- **Jev：** TypeSafe 推出的快速决策模型，和 Browser Use 合作推出了 Jev Ultrafast，现在是 Browser Use 的 `ultrafast` 模式。它只读 DOM / ARIA，把页面控件编号后，每步输出“操作 + 控件编号”，速度快、成本低。它的局限是：只能通过 API 调用，不能微调；不支持 iframe、Canvas、Shadow DOM；判断任务完成后还需要独立验证；中文页面准确率可能偏低。
-
-三者的结合点：Jev 不能训练，所以把它当作快执行器；RL 训练的是调度它的规划器；视觉 GUI Agent 负责处理 Jev 覆盖不到的页面。
-
-## 系统组成（概览）
-
-| 组件 | 角色 |
+| 步骤 | 执行结果 |
 |---|---|
-| 慢规划器（System 2） | 自部署的 VLM，负责任务拆解和执行器选择，是 RL 训练的对象 |
-| 快执行器（System 1） | Jev 处理标准 DOM 页面；视觉 GUI Agent 处理复杂页面，兜底 |
-| Verifier | 小模型，判断子目标或整个任务是否真正完成 |
-| 可验证环境 | 自建的 Web 应用，通过检查真实状态（数据库、DOM）给出任务结果 |
+| Planner → Jev | 从通讯录查到行政部有 2 人。 |
+| Planner → VL | 把“行政部全员会（2 人）”和预订时间交给视觉执行器。VL 操作后达到步数上限。 |
+| Planner → Finish | Planner 结束任务。envd 查询数据库，确认预订记录符合要求，判定成功。 |
 
-## 与物理 AI 的对应
+执行器返回的状态只描述本轮执行。最终成功与否由环境独立判定。
 
-这套结构和当前物理 AI 的主流架构同构，项目经验可以平移到具身方向。
+## 系统架构
 
-| 本项目 | 物理 AI |
+```mermaid
+flowchart LR
+    P["路由策略<br/>规则 / Planner"] --> J["Jev · DOM"]
+    P --> V["VL · 截图"]
+    J --> B["envd 沙箱池<br/>Chromium · Web 应用"]
+    V --> B
+    B -->|页面观测| P
+    B -. 截图 .-> C["视觉 Verifier"]
+    C -. 完成概率 .-> P
+    B --> E["Verify<br/>SQL · Redis · DOM"]
+    E -->|轨迹与奖励| R["策略训练<br/>SFT · GRPO"]
+    R -->|更新 Planner| P
+    classDef policy fill:#16304a,stroke:#16304a,color:#fff
+    classDef runtime fill:#e4f6f1,stroke:#298470,color:#114b40
+    class P,R policy
+    class B,E runtime
+```
+
+- **执行与回退** · [AgentLoop](reflexarc/rollout/loop.py) 管理从 Reset 到 Release 的完整轨迹。[规则路由](reflexarc/rollout/policy.py) 遇到 iframe、Canvas 或 Shadow DOM 时优先派 VL。普通页面先派 Jev，未完成时可切换到 VL。
+- **沙箱与并发** · Go [环境服务](envd/cmd/envd/main.go) 通过 [gRPC](proto/reflexarc/env/v1/env.proto) 提供 Reset、Observe、Step、Verify 和 Release。每个实例有独立的应用容器、MySQL schema、Redis DB 和 Chromium。[实例池](envd/internal/pool/pool.go) 支持预热、租约续期、超时回收和故障剔除。
+- **完成判断** · 可选的 [Verifier](reflexarc/verifier/train.py) 用 Qwen3-VL-2B、LoRA 和分类头估计子目标完成概率，支持按阈值回退。[envd](envd/internal/verify) 则检查 SQL、Redis、DOM 等任务条件，提供最终判定。
+- **策略训练** · 用 Qwen3-VL-235B-A22B 采集 Teacher 轨迹，做 [SFT 冷启动](reflexarc/planner/sft.py)，再用 verl 的 GRPO 和 LoRA 训练 Qwen3-VL-4B Planner。[奖励函数](reflexarc/rl/reward.py) 综合任务成功、环境里程碑、耗时、调用成本与格式惩罚。
+- **并发采样** · [异步 AgentLoop](reflexarc/rl/verl_agent_loop.py) 在同一策略版本内并发采样多条轨迹，等待浏览器 I/O 时可继续处理其他请求。[单卡训练脚本](scripts/gpu/rl_train.sh) 配置 vLLM 休眠、FSDP2 offload、分块 logprob 和动态 batch。
+
+### 两级沙箱池
+
+[训练配置](configs/envd.rl.yaml) 为 5 个应用合计保留 40 个槽位，另设 20 个共享槽位。保底只预留容量，浏览器按需启动。[调度器](envd/internal/pool/group.go) 在同一把锁下分配槽位，容器和浏览器的启动与销毁放在锁外执行。
+
+1. 同一应用优先复用最近就绪的实例（LIFO）。无空闲实例时，先使用本应用保底，再借用共享容量。
+2. 共享容量用尽时，按 LRU 从其他应用超出保底的空闲实例中选一个回收。活跃租约不被抢占。
+3. 旧实例销毁成功后才释放 Redis DB 编号。销毁失败时隔离该槽位，避免两个应用同时写入同一个 DB。
+
+[开发配置](configs/envd.dev.yaml) 省略 `pool_capacity`，各应用继续使用独立池和固定的 Redis DB 区间。
+
+## 工程表现
+
+| 场景 | 结果 |
 |---|---|
-| 慢规划器 + 快执行器 | Figure Helix 的 System 2 / System 1，Gemini Robotics 的 ER + 执行模型 |
-| “操作 + 控件编号”的离散动作空间 | 技能库，或动作 token 化 |
-| Verifier | 机器人任务成功检测器 |
-| 执行器路由 | 按场景选择技能 policy |
-| 可验证 Web 环境 | 仿真环境与批量评测平台 |
+| 常规任务 · 85 个任务各跑 5 次 | 规则路由成功率 **68.7%**，比全程 VL（53.6%）和全程 Jev（38.8%）分别高 15.1 和 29.9 个百分点。相比 VL，任务耗时 P50 从 58.43 s 降到 16.29 s（−72%），平均 API 成本从 0.00251 美元降到 0.00148 美元（−41%）。 |
+| 跨页面交接 · 留出应用 37 个任务各跑 3 次 | GRPO Planner **49.5%**，SFT 40.0%，规则路由 17.1%，Teacher 52.3%。取验证集选出的第 30 步，剔除环境异常。 |
+| Verifier · 404 条验证样本 | 相比直接采信执行器自报，准确率从 74.8% 提高到 **85.9%**。重点负样本上采样训练后，用温度缩放将 ECE 从 0.110 降到 0.061。 |
+| 训练沙箱 · 原独立池 | 总容量 60 个实例，约 29 小时采集 13,276 条轨迹。16 路并发压测中，预热将首批 Reset 耗时 P50 从 18.1 s 降至 2.1 s。 |
+| 两级池 · 本地联调 | macOS + Colima 下，订单和门户应用共用 3 个槽位。每轮 3 次冷启动、1 次跨应用回收，两轮平均 Acquire 耗时分别为 2.7 s 和 3.9 s（不含页面初始化）。 |
+| 单卡 RTX 4090 24 GB · 短程训练对比 | GPU 平均利用率从 27% 提高到约 **45%**，有效轨迹从每小时 431 条增至约 530 条（+23%）。 |
 
-## 技术栈
+常规任务与交接任务使用不同的任务集和视觉模型版本。常规任务统计将环境异常计为失败，API 成本不含自部署 GPU 费用。仓库包含 [5 个 Web 应用和 202 个基础任务](apps/)，交接任务集、训练权重和运行日志未随代码发布。
 
-| 类别 | 技术 |
-|---|---|
-| 语言 | Python（模型、训练、执行器）、Go（环境服务） |
-| 模型训练 | PyTorch、verl（Agentic RL） |
-| 推理服务 | vLLM（SGLang 备选） |
-| 基座模型 | Qwen3-VL、GUI-Owl-1.5 等开源 VLM |
-| 浏览器执行 | Browser Use（含 `ultrafast` / Jev 模式）、TypeSafe Jev API、Playwright |
-| 环境与基础设施 | Docker、MySQL、Redis |
-| 算力 | 按需租用的 NVIDIA GPU；本地 Mac 只用于开发 |
+## 快速开始
 
-## 技术栈覆盖
+### 本地检查路由逻辑
 
-| 能力 | 在项目中的位置 |
-|---|---|
-| PyTorch | 训练 Verifier 和路由小模型；用 RL 训练规划器 |
-| vLLM | 部署规划器；作为 verl 的 rollout 引擎 |
-| 数据管线 | 轨迹采集、奖励计算、失败归因 |
-| 后端工程 | 可验证环境的搭建、状态重置、并行 rollout 调度 |
-| Agent 开发 | 多执行器编排、工具调用、任务验证 |
+使用 Python 3.12 和 uv。在仓库根目录运行以下命令，测试会模拟浏览器和执行器，覆盖 DOM 直达、视觉回退、Verifier 阈值和并发回收，无需 GPU 或 API Key。
 
-## 已知约束
+```bash
+uv sync --locked
+uv run pytest -q tests/test_agent_loop.py
+```
 
-- Jev 是外部 API，接口和价格可能变化，项目核心不绑定 Jev，需要保留可替换的执行器。
-- RL rollout 调用量大，需要关注 API 成本、限流和结果不确定性。
-- 只在自建环境中运行，不在第三方真实网站上批量执行。
-- 如果用 Jev 的输出作训练数据，需要先确认 TypeSafe 的使用条款。
+### 启动浏览器沙箱
 
-## 参考
+以下命令适用于 macOS + Colima，需要 Go 1.26、Docker CLI 和 Docker Compose。开发配置会加载全部 5 个应用。
 
-- [Jev Ultrafast（GitHub）](https://github.com/browser-use/jev-ultrafast)
-- [GUI-Owl-1.5 论文](https://arxiv.org/pdf/2602.16855)
-- [OpenComputer：可验证的 Computer-use 环境](https://benchmarklist.com/benchmarks/opencomputer_verifiable_software_worlds_for_computer_use_agents/)
-- [awesome-ai-agent-papers（2026 Agent 论文合集）](https://github.com/VoltAgent/awesome-ai-agent-papers)
+```bash
+uv run playwright install chromium
+make dev-up
+make shop-image dash-image cms-image helpdesk-image portal-image
+make shop-template dash-template cms-template helpdesk-template portal-template
+make envd-run
+```
+
+看到 `envd listening` 后，在另一个终端进入仓库根目录运行 `make envd-smoke`。脚本通过 gRPC 分配环境，打开订单，使用 Playwright 点击发货，验证订单状态并归还实例。看到“冒烟通过”即表示这条链路正常，全程无需模型调用。
+
+也可以运行 `uv run python scripts/run_golden.py portal.room.book_001`，验证会议室预订前后数据库状态的变化。
+
+### 运行一次真实路由
+
+参照 [.env.example](.env.example) 在本地 `.env` 填入 TypeSafe、OpenRouter 和火山方舟的 API Key。以下命令会调用外部模型并产生费用。
+
+```bash
+uv run python scripts/run_bench.py --configs rule --tasks shop.order.ship_by_no_001 --out runs/quickstart
+```
+
+查看 `runs/quickstart/report.md` 和 `runs/quickstart/rule/episodes.jsonl`。可在 [models.yaml](configs/models.yaml) 查看模型角色、限流和计费配置。
+
+结束后用 Ctrl+C 停止 envd。`make dev-down` 会停止开发依赖并删除本项目的 Compose 数据卷。
+
+## 开发
+
+- `make check` 检查 Go 和 Python 代码、任务定义、数据划分及单元测试。
+- `make proto` 根据 [gRPC 协议](proto/reflexarc/env/v1/env.proto) 重新生成 Go 和 Python 代码。
+- [GPU 环境准备](scripts/gpu/prepare.sh) 安装 SFT 和 Verifier 依赖。verl 使用独立的 `rl` 环境，需要 Linux 和 NVIDIA GPU，见 [pyproject.toml](pyproject.toml)。
+
+## 许可证
+
+[MIT License](LICENSE) © 2026 Liuyiyan QIAO

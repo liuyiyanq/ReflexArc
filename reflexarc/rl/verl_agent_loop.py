@@ -56,7 +56,7 @@ class RLConfig:
     envd: str = "127.0.0.1:50051"
     models: str = "configs/models.yaml"
     reward_refs: str = "configs/reward_refs.json"
-    # 任务定义的根目录（下面是 <app>/tasks/*.yaml）；交接型任务集在 experiments/handoff-data/apps
+    # 任务目录结构为 <app>/tasks/*.yaml，可切换到自定义任务集。
     tasks_dir: str = "apps"
     # 为空则不接 Verifier，Planner 看不到 p_done
     verifier_url: str = ""
